@@ -444,20 +444,16 @@ function openPhanCungDetailModal(idx) {
     const row = pcFilteredData[idx];
     if (!row) return;
 
-    let detailHtml = '';
+    const entries = [];
     for (const [key, value] of Object.entries(row)) {
         if (key.startsWith('_')) continue;
         const displayVal = key === 'Thành tiền' ? pcFormatMoney(row['_amount']) : value;
-        detailHtml += `
-            <div class="detail-item">
-                <span class="detail-label">${pcEscapeHtml(key)}</span>
-                <span class="detail-value">${displayVal !== '' && displayVal !== undefined ? pcEscapeHtml(displayVal) : "<em style='color:#9ca3af;'>Chưa cập nhật</em>"}</span>
-            </div>
-        `;
+        entries.push([key, displayVal]);
     }
 
-    document.getElementById('modalBody').innerHTML = detailHtml;
-    document.getElementById('detailModal').style.display = 'flex';
+    if (typeof renderDetailModalEntries === 'function') {
+        renderDetailModalEntries(entries);
+    }
 }
 
 function exportPhanCungCSV() {

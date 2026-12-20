@@ -497,7 +497,7 @@ function openModal(index) {
     const detailData = window.displayedData[index];
     if(!detailData) return;
 
-    let detailHtml = '';
+    const entries = [];
     for (const [key, value] of Object.entries(detailData)) {
         if (key.toUpperCase().includes("UPDATE")) continue;
         let displayVal = value;
@@ -514,16 +514,12 @@ function openModal(index) {
                 }
             }
         }
-        detailHtml += `
-            <div class="detail-item">
-                <span class="detail-label">${key}</span>
-                <span class="detail-value">${displayVal !== "" ? displayVal : "<em style='color:#9ca3af;'>Chưa cập nhật</em>"}</span>
-            </div>
-        `;
+        entries.push([key, displayVal]);
     }
 
-    document.getElementById('modalBody').innerHTML = detailHtml;
-    document.getElementById('detailModal').style.display = 'flex';
+    if (typeof renderDetailModalEntries === 'function') {
+        renderDetailModalEntries(entries);
+    }
 }
 
 function isATCStatusError(row) {

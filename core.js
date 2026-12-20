@@ -1398,23 +1398,46 @@ window.onclick = function(event) {
     }
 }
 
-function openDetailFromPivot(idx) {
-    const detailData = window.pivotDetailList[idx];
-    if (!detailData) return;
-    
+function escapeDetailModalHtml(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function renderDetailModalEntries(entries) {
+    const wideKeys = ['mô tả', 'địa điểm', 'địa điểm thực tế cửa hàng', 'công việc hỗ trợ', 'công việc hỗ trợ kh', 'người xử lý'];
     let detailHtml = '';
-    for (const [key, value] of Object.entries(detailData)) {
-        if (typeof isUpdateKey === 'function' ? isUpdateKey(key) : key.toUpperCase().includes("UPDATE")) continue;
+    entries.forEach(([key, value]) => {
+        const strVal = (value !== undefined && value !== null) ? String(value) : '';
+        const isWide = wideKeys.includes(String(key || '').trim().toLowerCase()) || strVal.length > 52;
+        const itemCls = isWide ? 'detail-item detail-item-wide' : 'detail-item';
+        const valueHtml = strVal !== ''
+            ? escapeDetailModalHtml(strVal)
+            : "<em style='color:#9ca3af; font-weight:400;'>Chưa cập nhật</em>";
         detailHtml += `
-            <div class="detail-item">
-                <span class="detail-label">${key}</span>
-                <span class="detail-value">${value !== "" ? value : "<em style='color:#9ca3af;'>Chưa cập nhật</em>"}</span>
+            <div class="${itemCls}">
+                <span class="detail-label">${escapeDetailModalHtml(key)}</span>
+                <span class="detail-value">${valueHtml}</span>
             </div>
         `;
-    }
+    });
 
     document.getElementById('modalBody').innerHTML = detailHtml;
     document.getElementById('detailModal').style.display = 'flex';
+}
+window.renderDetailModalEntries = renderDetailModalEntries;
+
+function openDetailFromPivot(idx) {
+    const detailData = window.pivotDetailList[idx];
+    if (!detailData) return;
+
+    const entries = Object.entries(detailData).filter(([key]) =>
+        !(typeof isUpdateKey === 'function' ? isUpdateKey(key) : key.toUpperCase().includes("UPDATE"))
+    );
+    renderDetailModalEntries(entries);
 }
 
 function forceRefreshData() {
