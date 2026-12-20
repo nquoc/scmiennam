@@ -421,6 +421,8 @@ async function fetchSheetDataDirect(tabName) {
                     });
                     const calcFlag = String(obj['Tinh hay không'] || '').trim().toLowerCase();
                     if (calcFlag !== 'tính') continue;
+                    const handler = String(obj['Người xử lý'] || '').trim();
+                    if (!handler) continue;
                     if (updateBanner && out.length === 0) {
                         obj[updateBanner] = '';
                     }
@@ -869,14 +871,14 @@ var summarySortDirection = 'asc';
 window.onload = function() {
     // Tự động dọn sạch cache cũ khi chuyển sang nguồn Google Sheets API v4 trực tiếp
     try {
-        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v1') {
+        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v2') {
             for (let i = sessionStorage.length - 1; i >= 0; i--) {
                 const k = sessionStorage.key(i);
                 if (k && k.startsWith(API_CACHE_KEY_PREFIX)) {
                     sessionStorage.removeItem(k);
                 }
             }
-            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v1');
+            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v2');
         }
         const rawNC = sessionStorage.getItem('crm_dashboard_cache_v2_ngaycong');
         if (rawNC && (rawNC.includes('"data":[]') || rawNC.includes('"data": []') || !rawNC.includes('B524:H541'))) {

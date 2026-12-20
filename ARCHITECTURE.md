@@ -24,7 +24,7 @@ Hệ thống không có database riêng mà lấy dữ liệu **100% trực ti�
 
 | Tab / Nghiệp vụ | Sheet & Range | Quy tắc lọc / Chuẩn hóa trong `fetchSheetDataDirect` | Cache Key |
 | :--- | :--- | :--- | :--- |
-| **DATA TREO** (`data`) | `'data'!A1:M` + `'Thống Kê'!A1:A25` | Chỉ lấy dòng có cột `Tinh hay không` = `"tính"`; gắn mốc thời gian update từ `'Thống Kê'!A14` | `data` (`crm_dashboard_cache_v2_data`) |
+| **DATA TREO** (`data`) | `'data'!A1:M` + `'Thống Kê'!A1:A25` | Chỉ lấy dòng có cột `Tinh hay không` = `"tính"` và `Người xử lý` khác rỗng; gắn mốc thời gian update từ `'Thống Kê'!A14` | `data` (`crm_dashboard_cache_v2_data`) |
 | **Lỗi Ghi Nhận ATC** (`atcdalam`) | `'atcdalam'!A1:P` + `'Thống Kê'!A1:A25` | Chỉ lấy dòng có `Retailer ID` khác rỗng và loại trừ Coacher `8201 - Nguyễn Ái Quốc` | `atcdalam` (`crm_dashboard_cache_v2_atcdalam`) |
 | **Data Đổ Theo Ngày** (`thongke`) | `'Thống Kê'!K3:AQ25` (`gid=2048728675`) | Đọc các hàng tỉnh/thành đến dòng `Grand Total` và các cột ngày `1..31` | `thongke` (`crm_dashboard_cache_v2_thongke`) |
 
