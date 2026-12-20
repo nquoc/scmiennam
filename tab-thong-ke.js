@@ -376,8 +376,18 @@ async function ensureThongKePivotLoaded(forceReload = false) {
     }
 }
 
+function isValidDataDailyRow(row) {
+    if (!row) return false;
+    if (!String(row['Retailer ID'] || '').trim()) return false;
+    const handler = String(row['Người xử lý'] || '').trim();
+    if (!handler) return false;
+    const region = String(row['Khu vực'] || '').trim().toLowerCase();
+    if (!region || region === 'khác') return false;
+    return true;
+}
+
 function initThongKePivotWorkspace(data) {
-    tkPivotRawData = Array.isArray(data) ? data : [];
+    tkPivotRawData = (Array.isArray(data) ? data : []).filter(isValidDataDailyRow);
 
     if (tkPivotRows.length === 0 && tkPivotCols.length === 0 && tkPivotVals.length === 0) {
         tkPivotRows = ['Khu vực'];
@@ -471,6 +481,7 @@ function getFilteredThongKePivotData() {
     const toDay = toDayVal ? Number(toDayVal) : null;
 
     return (tkPivotRawData || []).filter(row => {
+        if (!isValidDataDailyRow(row)) return false;
         if (selectedSources.length > 0) {
             const rowSource = String(row['Nguồn data'] || '').trim() || '(Trống)';
             if (!selectedSources.includes(rowSource)) return false;
@@ -749,6 +760,149 @@ function calculateThongKePivot() {
     if (infoEl) {
         infoEl.innerText = `Tổng số dòng phân tích: ${formatNumber(dataset.length)} dòng | Kết quả (${aggrLabel} ${valField}): ${formatNumber(grandTotal)}`;
     }
+
+    renderThongKeAvgMatrix(dataset);
+}
+
+function getThongKeActiveDayInfo() {
+    const fromDayVal = document.getElementById('fromDayFilter') ? document.getElementById('fromDayFilter').value : '';
+    const toDayVal = document.getElementById('toDayFilter') ? document.getElementById('toDayFilter').value : '';
+    const fromDay = fromDayVal ? Number(fromDayVal) : null;
+    const toDay = toDayVal ? Number(toDayVal) : null;
+
+    const allDayNums = [...new Set((tkPivotRawData || [])
+        .map(r => Number(r['Ngay']))
+        .filter(n => Number.isFinite(n) && n > 0))].sort((a, b) => a - b);
+
+    const activeDays = allDayNums.filter(d => {
+        if (fromDay !== null && d < fromDay) return false;
+        if (toDay !== null && d > toDay) return false;
+        return true;
+    });
+
+    if (activeDays.length > 0) {
+        return { dayCount: activeDays.length, minDay: activeDays[0], maxDay: activeDays[activeDays.length - 1] };
+    }
+    if (fromDay !== null && toDay !== null && toDay >= fromDay) {
+        return { dayCount: toDay - fromDay + 1, minDay: fromDay, maxDay: toDay };
+    }
+    return { dayCount: 1, minDay: null, maxDay: null };
+}
+
+function formatAvgRate(val) {
+    return val.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderThongKeAvgMatrix(dataset) {
+    const thead = document.getElementById('tkAvgMatrixHead');
+    const tbody = document.getElementById('tkAvgMatrixBody');
+    const infoEl = document.getElementById('tkAvgMatrixInfo');
+    if (!thead || !tbody) return;
+
+    const rows = Array.isArray(dataset) ? dataset : [];
+    const { dayCount, minDay, maxDay } = getThongKeActiveDayInfo();
+
+    const regionsSet = new Set();
+    const sourceCountTotals = {};
+    const counts = {};
+    const rowTotals = {};
+    let grandTotal = 0;
+
+    rows.forEach(row => {
+        const region = String(row['Khu vực'] || '').trim();
+        const source = String(row['Nguồn data'] || '').trim() || '(Trống)';
+        if (!region) return;
+
+        regionsSet.add(region);
+        sourceCountTotals[source] = (sourceCountTotals[source] || 0) + 1;
+        counts[region] = counts[region] || {};
+        counts[region][source] = (counts[region][source] || 0) + 1;
+        rowTotals[region] = (rowTotals[region] || 0) + 1;
+        grandTotal += 1;
+    });
+
+    const regions = Array.from(regionsSet).sort((a, b) => a.localeCompare(b, 'vi'));
+    const sources = Object.keys(sourceCountTotals).sort((a, b) => {
+        const diff = (sourceCountTotals[b] || 0) - (sourceCountTotals[a] || 0);
+        return diff !== 0 ? diff : a.localeCompare(b, 'vi');
+    });
+
+    let headHTML = '<tr><th style="text-align: left;">Khu vực (Tỉnh)</th>';
+    sources.forEach(src => {
+        headHTML += `<th>${tkEscapeHtml(src)}</th>`;
+    });
+    headHTML += '<th>TB Tổng / Ngày</th></tr>';
+    thead.innerHTML = headHTML;
+
+    if (regions.length === 0 || sources.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="100%" style="text-align:center; padding:24px; color:#64748b; font-style:italic;">Không có dữ liệu phù hợp</td></tr>';
+        if (infoEl) infoEl.innerText = '0 dòng dữ liệu';
+        return;
+    }
+
+    let bodyHTML = '';
+    regions.forEach(region => {
+        bodyHTML += '<tr>';
+        bodyHTML += `<td class="row-label">${tkEscapeHtml(region)}</td>`;
+        sources.forEach(src => {
+            const cnt = (counts[region] && counts[region][src]) || 0;
+            const avg = dayCount > 0 ? cnt / dayCount : 0;
+            const avgText = cnt > 0 ? formatAvgRate(avg) : '';
+            const titleText = cnt > 0 ? `Tổng: ${formatNumber(cnt)} ca ÷ ${dayCount} ngày = ${avgText} ca/ngày` : '0 ca';
+            bodyHTML += `<td class="pivot-val-cell" title="${tkEscapeHtml(titleText)}" data-region="${tkEscapeHtml(region)}" data-source="${tkEscapeHtml(src)}" onclick="showThongKeAvgCellDetails(this)">${avgText}</td>`;
+        });
+        const rCnt = rowTotals[region] || 0;
+        const rAvg = dayCount > 0 ? rCnt / dayCount : 0;
+        const rAvgText = formatAvgRate(rAvg);
+        const rTitle = `Tổng ${region}: ${formatNumber(rCnt)} ca ÷ ${dayCount} ngày = ${rAvgText} ca/ngày`;
+        bodyHTML += `<td class="pivot-val-cell tk-avg-total-col" title="${tkEscapeHtml(rTitle)}" data-region="${tkEscapeHtml(region)}" data-source="__ALL__" onclick="showThongKeAvgCellDetails(this)">${rAvgText}</td>`;
+        bodyHTML += '</tr>';
+    });
+
+    let footerHTML = '<tr class="total-row"><td style="text-align: left; font-weight: bold;">Tổng TB / Ngày</td>';
+    sources.forEach(src => {
+        const sCnt = sourceCountTotals[src] || 0;
+        const sAvg = dayCount > 0 ? sCnt / dayCount : 0;
+        const sAvgText = formatAvgRate(sAvg);
+        const sTitle = `Tổng nguồn ${src}: ${formatNumber(sCnt)} ca ÷ ${dayCount} ngày = ${sAvgText} ca/ngày`;
+        footerHTML += `<td class="pivot-val-cell" title="${tkEscapeHtml(sTitle)}" data-region="__ALL__" data-source="${tkEscapeHtml(src)}" onclick="showThongKeAvgCellDetails(this)">${sAvgText}</td>`;
+    });
+    const gAvg = dayCount > 0 ? grandTotal / dayCount : 0;
+    const gAvgText = formatAvgRate(gAvg);
+    const gTitle = `Tổng toàn vùng: ${formatNumber(grandTotal)} ca ÷ ${dayCount} ngày = ${gAvgText} ca/ngày`;
+    footerHTML += `<td class="grand-total-cell" title="${tkEscapeHtml(gTitle)}" data-region="__ALL__" data-source="__ALL__" onclick="showThongKeAvgCellDetails(this)">${gAvgText}</td></tr>`;
+
+    tbody.innerHTML = bodyHTML + footerHTML;
+
+    const spanText = (minDay !== null && maxDay !== null) ? ` (Ngày ${minDay} → ${maxDay})` : '';
+    if (infoEl) {
+        infoEl.innerText = `Công thức: Số ca ÷ ${dayCount} ngày${spanText} · Tổng: ${formatNumber(grandTotal)} ca (${gAvgText} ca/ngày) · Bấm vào ô để xem chi tiết`;
+    }
+}
+
+function showThongKeAvgCellDetails(el) {
+    const valStr = el.innerText.trim();
+    if (!valStr || valStr === '0' || valStr === '-') return;
+
+    const targetRegion = el.dataset.region;
+    const targetSource = el.dataset.source;
+    const dataset = tkPivotFilteredData || tkPivotRawData;
+    if (!dataset || dataset.length === 0) return;
+
+    const cellRecords = dataset.filter(row => {
+        const matchRegion = !targetRegion || targetRegion === '__ALL__' || String(row['Khu vực'] || '').trim() === targetRegion;
+        const rowSource = String(row['Nguồn data'] || '').trim() || '(Trống)';
+        const matchSource = !targetSource || targetSource === '__ALL__' || rowSource === targetSource;
+        return matchRegion && matchSource;
+    });
+
+    const regLabel = targetRegion === '__ALL__' ? 'Tất cả khu vực' : targetRegion;
+    const srcLabel = targetSource === '__ALL__' ? 'Tất cả nguồn' : targetSource;
+    openDataDailyDetailModal(cellRecords, `${regLabel} · ${srcLabel} (${cellRecords.length} ca)`);
+}
+
+function exportThongKeAvgMatrixToCSV() {
+    exportTKTableToCSV('tkAvgMatrixTable', 'tb_tinh_nguon_datadaily_');
 }
 
 function toggleThongKePivotBuilder() {
@@ -784,8 +938,8 @@ function clearThongKePivotSettings() {
     calculateThongKePivot();
 }
 
-function exportThongKePivotToCSV() {
-    const table = document.getElementById('tkPivotResultTable');
+function exportTKTableToCSV(tableId, filePrefix) {
+    const table = document.getElementById(tableId);
     if (!table || table.rows.length <= 1) {
         alert('Không có dữ liệu để xuất!');
         return;
@@ -818,40 +972,22 @@ function exportThongKePivotToCSV() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', 'pivot_datadaily_' + new Date().toISOString().slice(0, 10) + '.csv');
+    link.setAttribute('download', filePrefix + new Date().toISOString().slice(0, 10) + '.csv');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 }
 
-function showThongKePivotCellDetails(el) {
-    const valStr = el.innerText.trim();
-    if (!valStr || valStr === '0' || valStr === '-') return;
+function exportThongKePivotToCSV() {
+    exportTKTableToCSV('tkPivotResultTable', 'pivot_datadaily_');
+}
 
-    const rowKey = el.dataset.row;
-    const colKey = el.dataset.col;
-    const dataset = tkPivotFilteredData || tkPivotRawData;
-    if (!dataset || dataset.length === 0) return;
-
-    const cellRecords = dataset.filter(row => {
-        let matchRow = true;
-        if (rowKey && rowKey !== 'Tất cả' && tkPivotRows.length > 0) {
-            const rValues = rowKey.split('|||');
-            matchRow = tkPivotRows.every((f, idx) => String(row[f] || '-') === rValues[idx]);
-        }
-        let matchCol = true;
-        if (colKey && colKey !== 'Tổng' && tkPivotCols.length > 0) {
-            const cValues = colKey.split('|||');
-            matchCol = tkPivotCols.every((f, idx) => String(row[f] || '-') === cValues[idx]);
-        }
-        return matchRow && matchCol;
-    });
-
-    if (cellRecords.length === 0) return;
+function openDataDailyDetailModal(cellRecords, titleText) {
+    if (!cellRecords || cellRecords.length === 0) return;
 
     const titleEl = document.getElementById('pivotListModalTitle');
-    if (titleEl) titleEl.innerText = `Danh sách chi tiết datadaily (${cellRecords.length} dòng)`;
+    if (titleEl) titleEl.innerText = titleText;
 
     const bodyEl = document.getElementById('pivotListModalBody');
     if (!bodyEl) return;
@@ -890,4 +1026,30 @@ function showThongKePivotCellDetails(el) {
 
     const modal = document.getElementById('pivotListModal');
     if (modal) modal.style.display = 'flex';
+}
+
+function showThongKePivotCellDetails(el) {
+    const valStr = el.innerText.trim();
+    if (!valStr || valStr === '0' || valStr === '-') return;
+
+    const rowKey = el.dataset.row;
+    const colKey = el.dataset.col;
+    const dataset = tkPivotFilteredData || tkPivotRawData;
+    if (!dataset || dataset.length === 0) return;
+
+    const cellRecords = dataset.filter(row => {
+        let matchRow = true;
+        if (rowKey && rowKey !== 'Tất cả' && tkPivotRows.length > 0) {
+            const rValues = rowKey.split('|||');
+            matchRow = tkPivotRows.every((f, idx) => String(row[f] || '-') === rValues[idx]);
+        }
+        let matchCol = true;
+        if (colKey && colKey !== 'Tổng' && tkPivotCols.length > 0) {
+            const cValues = colKey.split('|||');
+            matchCol = tkPivotCols.every((f, idx) => String(row[f] || '-') === cValues[idx]);
+        }
+        return matchRow && matchCol;
+    });
+
+    openDataDailyDetailModal(cellRecords, `Danh sách chi tiết datadaily (${cellRecords.length} dòng)`);
 }

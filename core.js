@@ -500,6 +500,10 @@ async function fetchSheetDataDirect(tabName) {
                         obj[h] = typeof val === 'string' ? val.trim() : val;
                     });
                     if (!String(obj['Retailer ID'] || '').trim()) continue;
+                    const handler = String(obj['Người xử lý'] || '').trim();
+                    if (!handler) continue;
+                    const region = String(obj['Khu vực'] || '').trim().toLowerCase();
+                    if (!region || region === 'khác') continue;
                     out.push(obj);
                 }
                 return out;
@@ -889,14 +893,14 @@ var summarySortDirection = 'asc';
 window.onload = function() {
     // Tự động dọn sạch cache cũ khi chuyển sang nguồn Google Sheets API v4 trực tiếp
     try {
-        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v4') {
+        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v5') {
             for (let i = sessionStorage.length - 1; i >= 0; i--) {
                 const k = sessionStorage.key(i);
                 if (k && k.startsWith(API_CACHE_KEY_PREFIX)) {
                     sessionStorage.removeItem(k);
                 }
             }
-            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v4');
+            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v5');
         }
         const rawNC = sessionStorage.getItem('crm_dashboard_cache_v2_ngaycong');
         if (rawNC && (rawNC.includes('"data":[]') || rawNC.includes('"data": []') || !rawNC.includes('B524:H541'))) {

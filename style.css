@@ -3768,6 +3768,17 @@ html.dark-theme .tk-pivot-subtitle {
 .tk-pivot-source-filter {
     min-width: 210px;
 }
+.tk-avg-section {
+    margin-top: 8px;
+}
+#tkAvgMatrixTable th:last-child,
+#tkAvgMatrixTable td.tk-avg-total-col {
+    font-weight: 700;
+    color: #2563eb;
+}
+html.dark-theme #tkAvgMatrixTable td.tk-avg-total-col {
+    color: #60a5fa;
+}
 @media screen and (max-width: 768px) {
     .tk-pivot-controls {
         width: 100%;
