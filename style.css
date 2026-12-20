@@ -3806,6 +3806,123 @@ html.dark-theme .tk-modal-back-btn {
 html.dark-theme .tk-modal-back-btn:hover {
     background: #334155;
 }
+
+/* Tab Phần cứng */
+.pc-shell {
+    padding: 20px;
+}
+.pc-filter-bar {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.4fr) repeat(3, minmax(155px, 1fr)) auto;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 20px;
+}
+.pc-search-input {
+    height: 44px;
+    padding: 10px 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    color: #1f2937;
+    background: #ffffff;
+    outline: none;
+    width: 100%;
+    box-sizing: border-box;
+}
+.pc-search-input:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+html.dark-theme .pc-search-input {
+    background: #1f2937;
+    border-color: #4b5563;
+    color: #f3f4f6;
+}
+.pc-filter-bar select {
+    height: 44px;
+    padding: 0 12px;
+}
+.pc-kpi-green {
+    border-left: 4px solid #10b981;
+}
+.pc-block-title {
+    margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1e293b;
+}
+.pc-block-title small {
+    font-weight: 500;
+    color: #64748b;
+    font-size: 12px;
+}
+html.dark-theme .pc-block-title {
+    color: #f1f5f9;
+}
+html.dark-theme .pc-block-title small {
+    color: #94a3b8;
+}
+.pc-status-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.pc-badge-success {
+    background: #d1fae5;
+    color: #047857;
+}
+.pc-badge-paid {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+.pc-badge-pending {
+    background: #fef3c7;
+    color: #b45309;
+}
+.pc-badge-sale {
+    background: #f1f5f9;
+    color: #475569;
+}
+html.dark-theme .pc-badge-success {
+    background: rgba(16, 185, 129, 0.22);
+    color: #34d399;
+}
+html.dark-theme .pc-badge-paid {
+    background: rgba(59, 130, 246, 0.22);
+    color: #60a5fa;
+}
+html.dark-theme .pc-badge-pending {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+}
+html.dark-theme .pc-badge-sale {
+    background: rgba(148, 163, 184, 0.2);
+    color: #cbd5e1;
+}
+#pcStaffSummaryTable tr.pc-row-active td {
+    background: #dbeafe !important;
+}
+html.dark-theme #pcStaffSummaryTable tr.pc-row-active td {
+    background: rgba(59, 130, 246, 0.25) !important;
+}
+@media screen and (max-width: 960px) {
+    .pc-filter-bar {
+        grid-template-columns: 1fr 1fr;
+    }
+    .pc-search-input {
+        grid-column: 1 / -1;
+    }
+}
+@media screen and (max-width: 600px) {
+    .pc-filter-bar {
+        grid-template-columns: 1fr;
+    }
+}
 @media screen and (max-width: 768px) {
     .tk-pivot-controls {
         width: 100%;

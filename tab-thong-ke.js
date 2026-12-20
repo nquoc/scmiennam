@@ -294,7 +294,7 @@ function renderThongKeCharts(activeRows, activeDayCols) {
 }
 
 function prefetchTabsBackground() {
-    const tabsToPrefetch = ['data', 'atcdalam', 'thongke', 'datadaily', 'hieusuat', 'kpi'];
+    const tabsToPrefetch = ['data', 'atcdalam', 'thongke', 'datadaily', 'phancung', 'hieusuat', 'kpi'];
     tabsToPrefetch.forEach(tabName => {
         if (cacheData[tabName] || getFromSessionCache(tabName)) return;
         if (typeof fetchSheetDataDirect !== 'function') return;

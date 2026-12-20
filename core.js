@@ -897,6 +897,36 @@ async function fetchSheetDataDirect(tabName) {
                 }));
             }
 
+            if (tabName === 'phancung') {
+                const pcValues = await fetchGoogleSheetValues(CRM_SPREADSHEET_ID, "'OTP_Phancung'!A1:Z");
+                if (!pcValues || pcValues.length < 2) return [];
+                const headers = pcValues[0].map(h => String(h || '').trim());
+                const out = [];
+                for (let i = 1; i < pcValues.length; i++) {
+                    const r = pcValues[i];
+                    if (!r || !r.some(c => String(c || '').trim() !== '')) continue;
+                    const obj = {};
+                    headers.forEach((h, idx) => {
+                        if (!h) return;
+                        const val = typeof sanitizeSheetCell === 'function' ? sanitizeSheetCell(r[idx]) : (r[idx] ?? '');
+                        obj[h] = typeof val === 'string' ? val.trim() : val;
+                    });
+                    const calcFlag = String(obj['Tính hay không'] || '').trim().toLowerCase();
+                    if (calcFlag !== 'tính') continue;
+
+                    const rawAmount = String(obj['Thành tiền'] || '0').replace(/,/g, '').trim();
+                    const numAmount = Number(rawAmount);
+                    obj['_amount'] = Number.isFinite(numAmount) ? numAmount : 0;
+
+                    const rawStaff = String(obj['Người xử lý'] || '').trim();
+                    const staffParts = rawStaff.split('-');
+                    obj['_staff'] = staffParts.length >= 2 ? staffParts[1].trim() : rawStaff;
+
+                    out.push(obj);
+                }
+                return out;
+            }
+
             throw new Error(`Sheet không xác định: ${tabName}`);
         } finally {
             delete _inflightSheetRequests[tabName];
@@ -909,7 +939,7 @@ async function fetchSheetDataDirect(tabName) {
 window.fetchSheetDataDirect = fetchSheetDataDirect;
 
 let currentTab = 'data';
-let cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'datadaily': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
+let cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'datadaily': null, 'phancung': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
 let allData = [];
 
 // Global Chart instances to avoid chart canvas reuse error
@@ -943,7 +973,7 @@ var dragSrcFieldPivotDaLam = null;
 var summarySortColumn = null;
 var summarySortDirection = 'asc';
 
-var VALID_DASHBOARD_TABS = ['pivotdalam', 'data', 'atcdalam', 'thongke', 'kpi', 'leader', 'baocao', 'chamcong'];
+var VALID_DASHBOARD_TABS = ['pivotdalam', 'data', 'atcdalam', 'thongke', 'phancung', 'kpi', 'leader', 'baocao', 'chamcong'];
 var ACTIVE_TAB_STORAGE_KEY = 'crm_active_tab_v1';
 
 function getInitialDashboardTab() {
@@ -963,14 +993,14 @@ function getInitialDashboardTab() {
 window.onload = function() {
     // Tự động dọn sạch cache cũ khi chuyển sang nguồn Google Sheets API v4 trực tiếp
     try {
-        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v6') {
+        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v7') {
             for (let i = sessionStorage.length - 1; i >= 0; i--) {
                 const k = sessionStorage.key(i);
                 if (k && k.startsWith(API_CACHE_KEY_PREFIX)) {
                     sessionStorage.removeItem(k);
                 }
             }
-            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v6');
+            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v7');
         }
         const rawNC = sessionStorage.getItem('crm_dashboard_cache_v2_ngaycong');
         if (rawNC && (rawNC.includes('"data":[]') || rawNC.includes('"data": []') || !rawNC.includes('B524:H541'))) {
@@ -1058,6 +1088,7 @@ function switchTab(tabName) {
     if (document.getElementById('leaderTabContent')) document.getElementById('leaderTabContent').classList.add('hidden');
     if (document.getElementById('weeklyReportContent')) document.getElementById('weeklyReportContent').classList.add('hidden');
     if (document.getElementById('dashboardChamCong')) document.getElementById('dashboardChamCong').classList.add('hidden');
+    if (document.getElementById('dashboardPhanCung')) document.getElementById('dashboardPhanCung').classList.add('hidden');
     
     document.querySelector('.search-section').classList.remove('hidden');
     document.querySelector('.status-text').classList.remove('hidden');
@@ -1144,6 +1175,13 @@ function switchTab(tabName) {
         document.querySelector('.status-text').classList.add('hidden');
         if (document.getElementById('dashboardChamCong')) document.getElementById('dashboardChamCong').classList.remove('hidden');
         if (typeof initChamCongTab === 'function') initChamCongTab();
+    } else if (tabName === 'phancung') {
+        document.getElementById('searchInput').classList.add('hidden');
+        document.getElementById('searchBtn').classList.add('hidden');
+        document.querySelector('.search-section').classList.add('hidden');
+        document.querySelector('.status-text').classList.add('hidden');
+        if (document.getElementById('dashboardPhanCung')) document.getElementById('dashboardPhanCung').classList.remove('hidden');
+        if (typeof initPhanCungTab === 'function') initPhanCungTab();
     } else {
         if (cacheData[tabName]) {
             onDataLoaded(cacheData[tabName]);
@@ -1396,7 +1434,7 @@ function forceRefreshData() {
     }
     
     // Reset bộ nhớ cache trong biến js
-    cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'datadaily': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
+    cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'datadaily': null, 'phancung': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
     window._pivotDailyChamCongRecords = null;
     window._dailyChamCongFetchPromise = null;
     window._spreadsheetTabsCache = {};
@@ -1429,6 +1467,11 @@ function forceRefreshData() {
     } else if (tabName === 'chamcong') {
         if (typeof fetchChamCongData === 'function') {
             fetchChamCongData();
+        }
+        restoreBtn();
+    } else if (tabName === 'phancung') {
+        if (typeof initPhanCungTab === 'function') {
+            initPhanCungTab(true);
         }
         restoreBtn();
     } else {

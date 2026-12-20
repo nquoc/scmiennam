@@ -13,7 +13,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link rel="stylesheet" href="style.css?v=20261220_04">
+    <link rel="stylesheet" href="style.css?v=20261220_05">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         if (localStorage.getItem('theme') === 'dark') {
@@ -105,6 +105,7 @@
                 <button class="tab-btn" id="tab-data" onclick="switchTab('data')" title="DATA TREO"><span class="tab-icon">📊</span><span class="tab-label">DATA TREO</span></button>
                 <button class="tab-btn" id="tab-atcdalam" onclick="switchTab('atcdalam')" title="Lỗi Ghi Nhận ATC"><span class="tab-icon">⚠️</span><span class="tab-label">Lỗi Ghi Nhận ATC</span></button>
                 <button class="tab-btn" id="tab-thongke" onclick="switchTab('thongke')" title="Data Đổ Theo Ngày"><span class="tab-icon">📅</span><span class="tab-label">Data Đổ Theo Ngày</span></button>
+                <button class="tab-btn" id="tab-phancung" onclick="switchTab('phancung')" title="Phần cứng"><span class="tab-icon">🖥️</span><span class="tab-label">Phần cứng</span></button>
 
                 <div class="sidebar-group-label">Phân tích &amp; Báo cáo</div>
                 <button class="tab-btn" id="tab-kpi" onclick="switchTab('kpi')" title="Báo cáo KPI"><span class="tab-icon">📈</span><span class="tab-label">Báo cáo KPI</span></button>
@@ -960,6 +961,82 @@
         </div>
     </div>
 
+    <!-- ============ TAB PHẦN CỨNG ============ -->
+    <div id="dashboardPhanCung" class="tab-content hidden pc-page">
+        <div class="ldr-section pc-shell">
+            <div class="cc-page-header">
+                <div>
+                    <div class="cc-eyebrow">THEO DÕI BÁN HÀNG</div>
+                    <h3 class="ldr-section-title cc-page-title">🖥️ Hợp đồng Phần cứng (Tính)</h3>
+                    <p id="pcStatusNote" class="cc-page-subtitle">Đang tải dữ liệu từ sheet <b>OTP_Phancung</b> (chỉ lấy dòng Tính)...</p>
+                </div>
+                <div class="cc-header-actions">
+                    <button type="button" class="cc-btn cc-btn-secondary" onclick="initPhanCungTab(true)" title="Tải lại từ Google Sheets">🔄 Tải lại</button>
+                    <button type="button" class="btn-export" onclick="exportPhanCungCSV()">📥 Xuất Excel (CSV)</button>
+                </div>
+            </div>
+
+            <div id="pcSummaryCards" class="treo-summary-grid" style="margin-bottom: 18px;"></div>
+
+            <div class="pc-filter-bar">
+                <input type="text" id="pcSearchInput" class="pc-search-input" placeholder="🔍 Tìm Số HĐ, Retailer ID, Gian hàng, Nhân sự..." oninput="applyPhanCungFilters()">
+                <select id="pcStaffFilter" onchange="onPhanCungStaffSelectChange()">
+                    <option value="">👨‍💼 Tất cả nhân sự</option>
+                </select>
+                <select id="pcStatusFilter" onchange="applyPhanCungFilters()">
+                    <option value="">📌 Tất cả tình trạng</option>
+                </select>
+                <div class="atc-date-filter-wrap">
+                    <input type="text" id="pcDateRangeFilter" placeholder="📅 Ngày tạo (Tất cả)" class="date-picker-input atc-date-input" readonly>
+                    <button type="button" id="clearDateRangePC" class="atc-date-clear hidden" onclick="clearPhanCungDateFilter()" title="Xóa lọc ngày">✕</button>
+                </div>
+                <button type="button" class="cc-btn cc-btn-ghost" onclick="resetPhanCungFilters()">↺ Xóa lọc</button>
+            </div>
+
+            <div class="pc-section-block">
+                <h4 class="pc-block-title">👨‍💼 Tổng hợp Phần cứng theo Nhân sự <small>(Bấm vào nhân sự để lọc chi tiết)</small></h4>
+                <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <table id="pcStaffSummaryTable" class="pivot-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align:center; width:50px;">STT</th>
+                                <th style="text-align:left;">Nhân sự</th>
+                                <th>Tổng đơn</th>
+                                <th>Thành công</th>
+                                <th>Chờ duyệt / ĐXL</th>
+                                <th style="text-align:right;">Tổng Thành tiền</th>
+                                <th style="text-align:right;">Tiền Thành công</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pcStaffSummaryBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="pc-section-block" style="margin-top: 22px;">
+                <h4 class="pc-block-title">📋 Danh sách Hợp đồng Phần cứng chi tiết <small>(Bấm vào dòng để xem toàn bộ thông tin)</small></h4>
+                <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <table id="pcDetailTable" class="pivot-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align:center; width:50px;">STT</th>
+                                <th style="text-align:left;">Số hợp đồng</th>
+                                <th>Retailer ID</th>
+                                <th style="text-align:left;">Tên gian hàng</th>
+                                <th style="text-align:right;">Thành tiền</th>
+                                <th>Tình trạng</th>
+                                <th style="text-align:left;">Người xử lý</th>
+                                <th>Thời gian tạo</th>
+                                <th>Ngày xác nhận</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pcDetailBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div id="dashboardChamCong" class="tab-content hidden cc-page">
         <div class="ldr-section cc-shell">
             <div class="cc-page-header">
@@ -1102,11 +1179,12 @@
 
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="utils.js?v=20261208_02"></script>
-    <script src="core.js?v=20261220_07"></script>
+    <script src="core.js?v=20261220_08"></script>
     <script src="tab-tra-cuu.js?v=20261220_01"></script>
     <script src="tab-pivot-treo.js?v=20261208_03"></script>
     <script src="tab-pivot-da-lam.js?v=20261220_01"></script>
-    <script src="tab-thong-ke.js?v=20261220_04"></script>
+    <script src="tab-thong-ke.js?v=20261220_05"></script>
+    <script src="tab-phan-cung.js?v=20261220_01"></script>
     <script src="tab-leader.js?v=20261208_02"></script>
     <script src="tab-bao-cao.js?v=20261208_02"></script>
     <script src="tab-cham-cong.js?v=20261208_05"></script>
