@@ -1463,14 +1463,14 @@ function renderSummaryPerformanceTable(filteredData) {
 
         const { fromDayVal, toDayVal } = (typeof getSelectedDateRange === 'function') ? getSelectedDateRange() : { fromDayVal: '', toDayVal: '' };
         const hasDateFilterActive = Boolean(fromDayVal || toDayVal);
-        const tCongSubHtml = (!hasDateFilterActive && row.fullCycleCong > 0)
-            ? `<div class="tcong-cycle-sub" title="Công cả chu kỳ lương (26→25): ${formatNumber(row.fullCycleCong)} công · Đã tách ${formatNumber(row.prev26Cong)} công (26–30 tháng trước)">Kỳ 26→25: ${formatNumber(row.fullCycleCong)}</div>`
-            : '';
+        const tCongTitle = (!hasDateFilterActive && row.fullCycleCong > 0)
+            ? `Công cả chu kỳ lương (26→25): ${formatNumber(row.fullCycleCong)} công · Bấm để xem chi tiết ngày công theo từng ngày`
+            : 'Bấm để xem chi tiết ngày công theo từng ngày';
 
         html += '<tr>';
         html += `<td style="text-align: center; font-variant-numeric: tabular-nums;">${idx + 1}</td>`;
         html += `<td class="row-label clickable-cell" style="text-align: left; font-weight: 500; cursor: pointer;" onclick="showSummaryStaffDetails('${row.cleanName.replace(/'/g, "\\'")}', 'atc')">${row.cleanName}</td>`;
-        html += `<td class="clickable-val-cell" style="text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;" title="Bấm để xem chi tiết ngày công theo từng ngày" onclick="showSummaryStaffDetails('${row.cleanName.replace(/'/g, "\\'")}', 'atc')"><div>${formatNumber(row.tCong)}</div>${tCongSubHtml}</td>`;
+        html += `<td class="clickable-val-cell" style="text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;" title="${tCongTitle}" onclick="showSummaryStaffDetails('${row.cleanName.replace(/'/g, "\\'")}', 'atc')">${formatNumber(row.tCong)}</td>`;
         html += `<td class="clickable-val-cell" style="text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;" onclick="showSummaryStaffDetails('${row.cleanName.replace(/'/g, "\\'")}', 'atc')">${formatNumber(row.totalATC)}</td>`;
         html += `<td class="clickable-val-cell" style="text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;" onclick="showSummaryStaffDetails('${row.cleanName.replace(/'/g, "\\'")}', 'impact')">${formatNumber(row.totalImpact)}</td>`;
         html += `<td class="clickable-val-cell" style="text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;" onclick="showSummaryStaffDetails('${row.cleanName.replace(/'/g, "\\'")}', 'km')">${formatNumber(row.totalKM)}</td>`;
