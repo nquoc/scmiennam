@@ -890,6 +890,23 @@ var dragSrcFieldPivotDaLam = null;
 var summarySortColumn = null;
 var summarySortDirection = 'asc';
 
+var VALID_DASHBOARD_TABS = ['pivotdalam', 'data', 'atcdalam', 'thongke', 'kpi', 'leader', 'baocao', 'chamcong'];
+var ACTIVE_TAB_STORAGE_KEY = 'crm_active_tab_v1';
+
+function getInitialDashboardTab() {
+    try {
+        const hashTab = String(window.location.hash || '').replace(/^#/, '').trim();
+        if (VALID_DASHBOARD_TABS.includes(hashTab) && document.getElementById('tab-' + hashTab)) {
+            return hashTab;
+        }
+        const savedTab = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+        if (savedTab && VALID_DASHBOARD_TABS.includes(savedTab) && document.getElementById('tab-' + savedTab)) {
+            return savedTab;
+        }
+    } catch (e) {}
+    return 'pivotdalam';
+}
+
 window.onload = function() {
     // Tự động dọn sạch cache cũ khi chuyển sang nguồn Google Sheets API v4 trực tiếp
     try {
@@ -915,12 +932,19 @@ window.onload = function() {
     if (collapseBtn && document.documentElement.classList.contains('sidebar-collapsed')) {
         collapseBtn.innerText = '▶';
     }
-    switchTab('pivotdalam');
+    switchTab(getInitialDashboardTab());
     // Chạy ngầm tải trước các tab khác sau 1.5 giây để tránh làm chậm lần đầu load trang
     if (typeof prefetchTabsBackground === 'function') {
         setTimeout(prefetchTabsBackground, 1500);
     }
 };
+
+window.addEventListener('hashchange', function() {
+    const hashTab = String(window.location.hash || '').replace(/^#/, '').trim();
+    if (VALID_DASHBOARD_TABS.includes(hashTab) && hashTab !== currentTab) {
+        switchTab(hashTab);
+    }
+});
 
 function toggleSidebarCollapse() {
     const htmlEl = document.documentElement;
@@ -949,7 +973,16 @@ window.openMobileSidebar = openMobileSidebar;
 window.closeMobileSidebar = closeMobileSidebar;
 
 function switchTab(tabName) {
+    if (!VALID_DASHBOARD_TABS.includes(tabName) || !document.getElementById('tab-' + tabName)) {
+        tabName = 'pivotdalam';
+    }
     currentTab = tabName;
+    try {
+        localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tabName);
+        if (window.history && typeof window.history.replaceState === 'function') {
+            window.history.replaceState(null, '', '#' + tabName);
+        }
+    } catch (e) {}
     closeMobileSidebar();
     
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
