@@ -485,6 +485,26 @@ async function fetchSheetDataDirect(tabName) {
                 return out;
             }
 
+            if (tabName === 'datadaily') {
+                const ddValues = await fetchGoogleSheetValues(CRM_SPREADSHEET_ID, "'datadaily'!A1:Q");
+                if (!ddValues || ddValues.length < 2) return [];
+                const headers = ddValues[0].map(h => String(h || '').trim());
+                const out = [];
+                for (let i = 1; i < ddValues.length; i++) {
+                    const r = ddValues[i];
+                    if (!r || !r.some(c => String(c || '').trim() !== '')) continue;
+                    const obj = {};
+                    headers.forEach((h, idx) => {
+                        if (!h) return;
+                        const val = typeof sanitizeSheetCell === 'function' ? sanitizeSheetCell(r[idx]) : (r[idx] ?? '');
+                        obj[h] = typeof val === 'string' ? val.trim() : val;
+                    });
+                    if (!String(obj['Retailer ID'] || '').trim()) continue;
+                    out.push(obj);
+                }
+                return out;
+            }
+
             if (tabName === 'hieusuat') {
                 const hsValues = await fetchGoogleSheetValues(SPREADSHEET_ID, `'${HIEUSUAT_SHEET}'!A1:AB`);
                 if (!hsValues || hsValues.length < 2) return [];
@@ -832,7 +852,7 @@ async function fetchSheetDataDirect(tabName) {
 window.fetchSheetDataDirect = fetchSheetDataDirect;
 
 let currentTab = 'data';
-let cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
+let cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'datadaily': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
 let allData = [];
 
 // Global Chart instances to avoid chart canvas reuse error
@@ -940,6 +960,7 @@ function switchTab(tabName) {
     document.getElementById('filtersThongKe').classList.add('hidden');
     if (document.getElementById('viewModeThongKe')) document.getElementById('viewModeThongKe').classList.add('hidden');
     if (document.getElementById('chartsThongKe')) document.getElementById('chartsThongKe').classList.add('hidden');
+    if (document.getElementById('thongKePivotSection')) document.getElementById('thongKePivotSection').classList.add('hidden');
     if (document.getElementById('pivotDaLamWorkspace')) document.getElementById('pivotDaLamWorkspace').classList.add('hidden');
     if (document.getElementById('filtersPivotDaLam')) document.getElementById('filtersPivotDaLam').classList.add('hidden');
     if (document.getElementById('filtersKPI')) document.getElementById('filtersKPI').classList.add('hidden');
@@ -1102,6 +1123,8 @@ function onDataLoaded(data) {
         
         if (typeof setupFiltersThongKe === 'function') setupFiltersThongKe(allData);
         if (typeof applyFiltersThongKe === 'function') applyFiltersThongKe();
+        if (document.getElementById('thongKePivotSection')) document.getElementById('thongKePivotSection').classList.remove('hidden');
+        if (typeof ensureThongKePivotLoaded === 'function') ensureThongKePivotLoaded();
         return;
     }
     
@@ -1283,7 +1306,7 @@ function forceRefreshData() {
     }
     
     // Reset bộ nhớ cache trong biến js
-    cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
+    cacheData = { 'data': null, 'atcdalam': null, 'thongke': null, 'datadaily': null, 'hieusuat': null, 'ngaycong': null, 'kpi': null };
     window._pivotDailyChamCongRecords = null;
     window._dailyChamCongFetchPromise = null;
     window._spreadsheetTabsCache = {};

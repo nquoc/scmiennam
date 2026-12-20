@@ -76,6 +76,10 @@ function applyFiltersThongKe() {
         document.getElementById('dataTable').classList.add('pivot-style');
         renderThongKeTable(activeRows, activeDayCols);
     }
+
+    if (tkPivotRawData && tkPivotRawData.length > 0) {
+        calculateThongKePivot();
+    }
 }
 
 function renderThongKeTable(activeRows, activeDayCols) {
@@ -290,7 +294,7 @@ function renderThongKeCharts(activeRows, activeDayCols) {
 }
 
 function prefetchTabsBackground() {
-    const tabsToPrefetch = ['data', 'atcdalam', 'thongke', 'hieusuat', 'kpi'];
+    const tabsToPrefetch = ['data', 'atcdalam', 'thongke', 'datadaily', 'hieusuat', 'kpi'];
     tabsToPrefetch.forEach(tabName => {
         if (cacheData[tabName] || getFromSessionCache(tabName)) return;
         if (typeof fetchSheetDataDirect !== 'function') return;
@@ -311,4 +315,579 @@ function prefetchTabsBackground() {
                 console.warn(`[Prefetch] Lỗi khi tải dữ liệu tab ${tabName}:`, error);
             });
     });
+}
+
+// --- PIVOT TABLE CHI TIẾT (DATADAILY) TRONG TAB DATA ĐỔ THEO NGÀY ---
+var tkPivotRows = ['Khu vực'];
+var tkPivotCols = ['Ngay'];
+var tkPivotVals = ['Retailer ID'];
+var tkPivotRawData = [];
+var tkPivotFilteredData = [];
+var tkPivotDragField = null;
+var tkPivotFetchPromise = null;
+
+function tkEscapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+async function ensureThongKePivotLoaded(forceReload = false) {
+    const infoEl = document.getElementById('tkPivotCountInfo');
+    const tbody = document.getElementById('tkPivotTableBody');
+
+    if (!forceReload && Array.isArray(cacheData['datadaily']) && cacheData['datadaily'].length > 0) {
+        initThongKePivotWorkspace(cacheData['datadaily']);
+        return;
+    }
+
+    if (!forceReload && typeof getFromSessionCache === 'function') {
+        const cached = getFromSessionCache('datadaily');
+        if (Array.isArray(cached) && cached.length > 0) {
+            cacheData['datadaily'] = cached;
+            initThongKePivotWorkspace(cached);
+            return;
+        }
+    }
+
+    if (infoEl) infoEl.innerText = '⏳ Đang tải dữ liệu chi tiết từ sheet datadaily...';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="100%" style="text-align:center; padding:24px; color:#64748b; font-style:italic;">⏳ Đang tải dữ liệu datadaily từ Google Sheets...</td></tr>';
+
+    if (!tkPivotFetchPromise) {
+        tkPivotFetchPromise = fetchSheetDataDirect('datadaily').finally(() => {
+            tkPivotFetchPromise = null;
+        });
+    }
+
+    try {
+        const data = await tkPivotFetchPromise;
+        cacheData['datadaily'] = Array.isArray(data) ? data : [];
+        if (typeof saveToSessionCache === 'function' && cacheData['datadaily'].length > 0) {
+            saveToSessionCache('datadaily', cacheData['datadaily']);
+        }
+        initThongKePivotWorkspace(cacheData['datadaily']);
+    } catch (error) {
+        console.error('ensureThongKePivotLoaded error:', error);
+        if (infoEl) infoEl.innerText = '❌ Lỗi tải sheet datadaily';
+        if (tbody) tbody.innerHTML = `<tr><td colspan="100%" style="text-align:center; padding:24px; color:#ef4444;">❌ Không thể tải dữ liệu datadaily: ${tkEscapeHtml(error.message || error)}</td></tr>`;
+    }
+}
+
+function initThongKePivotWorkspace(data) {
+    tkPivotRawData = Array.isArray(data) ? data : [];
+
+    if (tkPivotRows.length === 0 && tkPivotCols.length === 0 && tkPivotVals.length === 0) {
+        tkPivotRows = ['Khu vực'];
+        tkPivotCols = ['Ngay'];
+        tkPivotVals = ['Retailer ID'];
+    }
+
+    setupThongKePivotSourceFilter(tkPivotRawData);
+    updateTKPivotDropZonesUI();
+    calculateThongKePivot();
+}
+
+function setupThongKePivotSourceFilter(data) {
+    const optionsEl = document.getElementById('sourceFilterTKOptions');
+    if (!optionsEl) return;
+
+    const sources = [...new Set((data || []).map(row => {
+        const s = String(row['Nguồn data'] || '').trim();
+        return s || '(Trống)';
+    }))].sort((a, b) => a.localeCompare(b, 'vi'));
+
+    let html = `
+        <div class="multiselect-option select-all-option">
+            <input type="checkbox" id="tk_src_opt_all" onchange="toggleSelectAllTK('sourceFilterTKContainer', 'sourceFilterTKOptions', this, '🏢 Nguồn data')">
+            <label for="tk_src_opt_all" style="font-weight: bold; color: #3b82f6;">Chọn tất cả</label>
+        </div>
+        <div style="border-bottom: 1px solid #e2e8f0; margin: 4px 0; opacity: 0.5;"></div>
+    `;
+    sources.forEach((src, idx) => {
+        html += `
+            <div class="multiselect-option">
+                <input type="checkbox" id="tk_src_opt_${idx}" value="${tkEscapeHtml(src)}" onchange="onMultiselectCheckboxChangeTK('sourceFilterTKContainer', 'sourceFilterTKOptions', 'tk_src_opt_all', '🏢 Nguồn data')">
+                <label for="tk_src_opt_${idx}">${tkEscapeHtml(src)}</label>
+            </div>
+        `;
+    });
+    optionsEl.innerHTML = html;
+
+    if (typeof updateMultiselectTriggerText === 'function') {
+        updateMultiselectTriggerText('sourceFilterTKContainer', 'sourceFilterTKOptions', '🏢 Nguồn data');
+    }
+}
+
+function toggleSelectAllTK(containerId, optionsId, selectAllCheckbox, defaultLabel) {
+    const optionsPanel = document.getElementById(optionsId);
+    if (!optionsPanel) return;
+    const isChecked = selectAllCheckbox.checked;
+    optionsPanel.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        if (cb !== selectAllCheckbox) cb.checked = isChecked;
+    });
+    if (typeof updateMultiselectTriggerText === 'function') {
+        updateMultiselectTriggerText(containerId, optionsId, defaultLabel);
+    }
+    calculateThongKePivot();
+}
+
+function onMultiselectCheckboxChangeTK(containerId, optionsId, selectAllId, defaultLabel) {
+    const optionsPanel = document.getElementById(optionsId);
+    if (!optionsPanel) return;
+
+    const selectAllCheckbox = document.getElementById(selectAllId);
+    if (selectAllCheckbox) {
+        const checkboxes = Array.from(optionsPanel.querySelectorAll('input[type="checkbox"]')).filter(cb => cb.id !== selectAllId);
+        const checkedCount = checkboxes.filter(cb => cb.checked).length;
+        if (checkedCount === checkboxes.length) {
+            selectAllCheckbox.checked = true;
+            selectAllCheckbox.indeterminate = false;
+        } else if (checkedCount === 0) {
+            selectAllCheckbox.checked = false;
+            selectAllCheckbox.indeterminate = false;
+        } else {
+            selectAllCheckbox.checked = false;
+            selectAllCheckbox.indeterminate = true;
+        }
+    }
+
+    if (typeof updateMultiselectTriggerText === 'function') {
+        updateMultiselectTriggerText(containerId, optionsId, defaultLabel);
+    }
+    calculateThongKePivot();
+}
+
+function getFilteredThongKePivotData() {
+    const selectedSources = typeof getSelectedMultiselectValues === 'function'
+        ? getSelectedMultiselectValues('sourceFilterTKOptions')
+        : [];
+    const selectedProv = document.getElementById('provinceFilterThongKe') ? document.getElementById('provinceFilterThongKe').value : '';
+    const fromDayVal = document.getElementById('fromDayFilter') ? document.getElementById('fromDayFilter').value : '';
+    const toDayVal = document.getElementById('toDayFilter') ? document.getElementById('toDayFilter').value : '';
+    const fromDay = fromDayVal ? Number(fromDayVal) : null;
+    const toDay = toDayVal ? Number(toDayVal) : null;
+
+    return (tkPivotRawData || []).filter(row => {
+        if (selectedSources.length > 0) {
+            const rowSource = String(row['Nguồn data'] || '').trim() || '(Trống)';
+            if (!selectedSources.includes(rowSource)) return false;
+        }
+        if (selectedProv) {
+            const rowRegion = String(row['Khu vực'] || row['Tỉnh/Thành phố'] || '').trim();
+            if (rowRegion !== selectedProv) return false;
+        }
+        if (fromDay !== null || toDay !== null) {
+            const dayNum = Number(row['Ngay']);
+            if (isNaN(dayNum)) return false;
+            if (fromDay !== null && dayNum < fromDay) return false;
+            if (toDay !== null && dayNum > toDay) return false;
+        }
+        return true;
+    });
+}
+
+function renderTKPivotFields() {
+    const fieldsContainer = document.getElementById('tkPivotFieldsList');
+    if (!fieldsContainer || !tkPivotRawData || tkPivotRawData.length === 0) return;
+
+    fieldsContainer.innerHTML = '';
+    const allFields = Object.keys(tkPivotRawData[0]);
+
+    allFields.forEach(field => {
+        const isRow = tkPivotRows.includes(field);
+        const isCol = tkPivotCols.includes(field);
+
+        const card = document.createElement('div');
+        card.className = 'pivot-field-card';
+        card.setAttribute('draggable', 'true');
+        card.dataset.field = field;
+        card.addEventListener('dragstart', e => {
+            tkPivotDragField = field;
+            e.dataTransfer.setData('text/plain', field);
+            e.dataTransfer.effectAllowed = 'move';
+        });
+
+        card.innerHTML = `
+            <span>☰ ${tkEscapeHtml(field)}</span>
+            <div class="pivot-field-actions">
+                <button type="button" class="btn-field-add" onclick="toggleTKPivotFieldQuick('${field.replace(/'/g, "\\'")}', 'row')">${isRow ? '✕ H' : '+H'}</button>
+                <button type="button" class="btn-field-add" onclick="toggleTKPivotFieldQuick('${field.replace(/'/g, "\\'")}', 'col')">${isCol ? '✕ C' : '+C'}</button>
+            </div>
+        `;
+        fieldsContainer.appendChild(card);
+    });
+}
+
+function toggleTKPivotFieldQuick(field, targetZone) {
+    if (targetZone === 'row') {
+        const idx = tkPivotRows.indexOf(field);
+        if (idx > -1) tkPivotRows.splice(idx, 1);
+        else {
+            tkPivotCols = tkPivotCols.filter(f => f !== field);
+            tkPivotRows.push(field);
+        }
+    } else if (targetZone === 'col') {
+        const idx = tkPivotCols.indexOf(field);
+        if (idx > -1) tkPivotCols.splice(idx, 1);
+        else {
+            tkPivotRows = tkPivotRows.filter(f => f !== field);
+            tkPivotCols.push(field);
+        }
+    }
+    updateTKPivotDropZonesUI();
+    calculateThongKePivot();
+}
+
+function handleTKPivotDrop(e, targetZone) {
+    e.preventDefault();
+    const zone = e.target.closest('.pivot-dropzone');
+    if (zone) zone.classList.remove('drag-over');
+
+    const field = e.dataTransfer.getData('text/plain') || tkPivotDragField;
+    if (!field) return;
+
+    tkPivotRows = tkPivotRows.filter(f => f !== field);
+    tkPivotCols = tkPivotCols.filter(f => f !== field);
+    tkPivotVals = tkPivotVals.filter(f => f !== field);
+
+    if (targetZone === 'row') {
+        if (!tkPivotRows.includes(field)) tkPivotRows.push(field);
+    } else if (targetZone === 'col') {
+        if (!tkPivotCols.includes(field)) tkPivotCols.push(field);
+    } else if (targetZone === 'val') {
+        tkPivotVals = [field];
+    }
+
+    updateTKPivotDropZonesUI();
+    calculateThongKePivot();
+}
+
+function removeTKPivotField(field, zone) {
+    if (zone === 'row') tkPivotRows = tkPivotRows.filter(f => f !== field);
+    else if (zone === 'col') tkPivotCols = tkPivotCols.filter(f => f !== field);
+    else if (zone === 'val') tkPivotVals = [];
+    updateTKPivotDropZonesUI();
+    calculateThongKePivot();
+}
+
+function renderTKPivotZoneItems(zoneEl, itemsArray, zoneName, placeholder) {
+    if (!zoneEl) return;
+    if (itemsArray.length === 0) {
+        zoneEl.innerHTML = `<div class="placeholder-text">${placeholder}</div>`;
+        return;
+    }
+    zoneEl.innerHTML = '';
+    itemsArray.forEach(item => {
+        const badge = document.createElement('div');
+        badge.className = 'pivot-dropped-item';
+        badge.innerHTML = `
+            <span>${tkEscapeHtml(item)}</span>
+            <button type="button" class="remove-btn" onclick="removeTKPivotField('${item.replace(/'/g, "\\'")}', '${zoneName}')">×</button>
+        `;
+        zoneEl.appendChild(badge);
+    });
+}
+
+function updateTKPivotDropZonesUI() {
+    renderTKPivotZoneItems(document.getElementById('tkRowDropZone'), tkPivotRows, 'row', 'Kéo trường làm hàng dọc ở đây');
+    renderTKPivotZoneItems(document.getElementById('tkColDropZone'), tkPivotCols, 'col', 'Kéo trường làm cột ngang ở đây');
+    renderTKPivotZoneItems(document.getElementById('tkValDropZone'), tkPivotVals, 'val', 'Kéo trường tính toán ở đây');
+    renderTKPivotFields();
+}
+
+function calculateThongKePivot() {
+    const thead = document.getElementById('tkPivotTableHead');
+    const tbody = document.getElementById('tkPivotTableBody');
+    const infoEl = document.getElementById('tkPivotCountInfo');
+    if (!thead || !tbody) return;
+
+    if (!tkPivotRawData || tkPivotRawData.length === 0) {
+        thead.innerHTML = '<tr><th>Pivot Table (datadaily)</th></tr>';
+        tbody.innerHTML = '<tr><td style="text-align:center; padding:24px; color:#64748b; font-style:italic;">Không có dữ liệu datadaily</td></tr>';
+        if (infoEl) infoEl.innerText = '0 dòng dữ liệu';
+        return;
+    }
+
+    if (tkPivotRows.length === 0 && tkPivotCols.length === 0) {
+        thead.innerHTML = '<tr><th>Bảng Pivot</th></tr>';
+        tbody.innerHTML = '<tr><td style="text-align: center; color: #64748b; font-style: italic; padding: 30px;">Chưa cấu hình Pivot Table. Hãy bấm "⚙️ Tùy biến Pivot" hoặc "↺ Mặc định".</td></tr>';
+        if (infoEl) infoEl.innerText = '';
+        return;
+    }
+
+    tkPivotFilteredData = getFilteredThongKePivotData();
+    const dataset = tkPivotFilteredData;
+    const aggrEl = document.getElementById('tkPivotAggrType');
+    const aggrType = aggrEl ? aggrEl.value : 'count';
+    const valField = tkPivotVals.length > 0 ? tkPivotVals[0] : 'Retailer ID';
+
+    const rowKeysSet = new Set();
+    const colKeysSet = new Set();
+    dataset.forEach(row => {
+        if (tkPivotRows.length > 0) {
+            rowKeysSet.add(tkPivotRows.map(f => String(row[f] || '-')).join('|||'));
+        }
+        if (tkPivotCols.length > 0) {
+            colKeysSet.add(tkPivotCols.map(f => String(row[f] || '-')).join('|||'));
+        }
+    });
+
+    const sorter = typeof smartSort === 'function' ? smartSort : undefined;
+    const actualRowKeys = tkPivotRows.length > 0 ? Array.from(rowKeysSet).sort(sorter) : ['Tất cả'];
+    const actualColKeys = tkPivotCols.length > 0 ? Array.from(colKeysSet).sort(sorter) : ['Tổng'];
+
+    const pivotCells = {};
+    const rowTotals = {};
+    const colTotals = {};
+    const distinctGrand = new Set();
+    let sumGrandTotal = 0;
+
+    dataset.forEach(row => {
+        const rKey = tkPivotRows.length > 0 ? tkPivotRows.map(f => String(row[f] || '-')).join('|||') : 'Tất cả';
+        const cKey = tkPivotCols.length > 0 ? tkPivotCols.map(f => String(row[f] || '-')).join('|||') : 'Tổng';
+        const rawVal = valField ? String(row[valField] ?? '').trim() : '';
+
+        if (aggrType === 'count_distinct') {
+            if (!rawVal) return;
+            pivotCells[rKey] = pivotCells[rKey] || {};
+            pivotCells[rKey][cKey] = pivotCells[rKey][cKey] || new Set();
+            pivotCells[rKey][cKey].add(rawVal);
+
+            rowTotals[rKey] = rowTotals[rKey] || new Set();
+            rowTotals[rKey].add(rawVal);
+
+            colTotals[cKey] = colTotals[cKey] || new Set();
+            colTotals[cKey].add(rawVal);
+
+            distinctGrand.add(rawVal);
+        } else {
+            let val = 1;
+            if (aggrType === 'sum') {
+                const n = Number(rawVal.replace(/,/g, '.'));
+                val = isNaN(n) ? 0 : n;
+            } else {
+                val = (valField && !rawVal) ? 0 : 1;
+            }
+            pivotCells[rKey] = pivotCells[rKey] || {};
+            pivotCells[rKey][cKey] = (pivotCells[rKey][cKey] || 0) + val;
+            rowTotals[rKey] = (rowTotals[rKey] || 0) + val;
+            colTotals[cKey] = (colTotals[cKey] || 0) + val;
+            sumGrandTotal += val;
+        }
+    });
+
+    const getCellCount = (bucket) => {
+        if (!bucket) return 0;
+        return bucket instanceof Set ? bucket.size : bucket;
+    };
+    const grandTotal = aggrType === 'count_distinct' ? distinctGrand.size : sumGrandTotal;
+
+    let headHTML = '<tr>';
+    if (tkPivotRows.length > 0) {
+        tkPivotRows.forEach(field => {
+            headHTML += `<th style="text-align: left;">${tkEscapeHtml(field)}</th>`;
+        });
+    } else {
+        headHTML += '<th style="text-align: left;">Dữ liệu</th>';
+    }
+    actualColKeys.forEach(colKey => {
+        const colLabel = colKey.split('|||').join(' - ');
+        headHTML += `<th>${tkEscapeHtml(colLabel)}</th>`;
+    });
+    if (tkPivotCols.length > 0) {
+        headHTML += '<th>Tổng cộng</th>';
+    }
+    headHTML += '</tr>';
+    thead.innerHTML = headHTML;
+
+    if (dataset.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="100%" style="text-align:center; padding:24px; color:#64748b; font-style:italic;">Không có dữ liệu phù hợp với bộ lọc hiện tại</td></tr>';
+        if (infoEl) infoEl.innerText = '0 dòng phù hợp';
+        return;
+    }
+
+    let bodyHTML = '';
+    actualRowKeys.forEach(rowKey => {
+        bodyHTML += '<tr>';
+        if (tkPivotRows.length > 0) {
+            rowKey.split('|||').forEach(val => {
+                bodyHTML += `<td class="row-label">${tkEscapeHtml(val)}</td>`;
+            });
+        } else {
+            bodyHTML += '<td class="row-label">Tất cả dữ liệu</td>';
+        }
+
+        actualColKeys.forEach(colKey => {
+            const cellVal = getCellCount(pivotCells[rowKey] && pivotCells[rowKey][colKey]);
+            bodyHTML += `<td class="pivot-val-cell" data-row="${tkEscapeHtml(rowKey)}" data-col="${tkEscapeHtml(colKey)}" onclick="showThongKePivotCellDetails(this)">${cellVal > 0 ? formatNumber(cellVal) : ''}</td>`;
+        });
+
+        if (tkPivotCols.length > 0) {
+            const rTotal = getCellCount(rowTotals[rowKey]);
+            bodyHTML += `<td class="pivot-val-cell pivot-row-total-cell" data-row="${tkEscapeHtml(rowKey)}" data-col="Tổng" onclick="showThongKePivotCellDetails(this)">${formatNumber(rTotal)}</td>`;
+        }
+        bodyHTML += '</tr>';
+    });
+
+    let footerHTML = '<tr class="total-row">';
+    const rowSpanCount = tkPivotRows.length > 0 ? tkPivotRows.length : 1;
+    footerHTML += `<td colspan="${rowSpanCount}" style="text-align: left; font-weight: bold;">Tổng cộng</td>`;
+    actualColKeys.forEach(colKey => {
+        const cTotal = getCellCount(colTotals[colKey]);
+        footerHTML += `<td class="pivot-val-cell" data-row="Tất cả" data-col="${tkEscapeHtml(colKey)}" onclick="showThongKePivotCellDetails(this)">${formatNumber(cTotal)}</td>`;
+    });
+    if (tkPivotCols.length > 0) {
+        footerHTML += `<td class="grand-total-cell" data-row="Tất cả" data-col="Tổng" onclick="showThongKePivotCellDetails(this)">${formatNumber(grandTotal)}</td>`;
+    }
+    footerHTML += '</tr>';
+    tbody.innerHTML = bodyHTML + footerHTML;
+
+    const aggrLabel = aggrType === 'sum' ? 'Tổng' : (aggrType === 'count_distinct' ? 'Đếm duy nhất' : 'Đếm');
+    if (infoEl) {
+        infoEl.innerText = `Tổng số dòng phân tích: ${formatNumber(dataset.length)} dòng | Kết quả (${aggrLabel} ${valField}): ${formatNumber(grandTotal)}`;
+    }
+}
+
+function toggleThongKePivotBuilder() {
+    const builder = document.getElementById('tkPivotBuilder');
+    const btn = document.getElementById('btnToggleTKPivotBuilder');
+    if (!builder || !btn) return;
+    const isHidden = builder.classList.toggle('hidden');
+    if (isHidden) {
+        btn.innerHTML = '⚙️ Tùy biến Pivot (Hiện)';
+        btn.classList.add('collapsed');
+    } else {
+        btn.innerHTML = '⚙️ Tùy biến Pivot (Ẩn)';
+        btn.classList.remove('collapsed');
+        renderTKPivotFields();
+    }
+}
+
+function resetThongKePivotDefaults() {
+    tkPivotRows = ['Khu vực'];
+    tkPivotCols = ['Ngay'];
+    tkPivotVals = ['Retailer ID'];
+    const aggrEl = document.getElementById('tkPivotAggrType');
+    if (aggrEl) aggrEl.value = 'count';
+    updateTKPivotDropZonesUI();
+    calculateThongKePivot();
+}
+
+function clearThongKePivotSettings() {
+    tkPivotRows = [];
+    tkPivotCols = [];
+    tkPivotVals = [];
+    updateTKPivotDropZonesUI();
+    calculateThongKePivot();
+}
+
+function exportThongKePivotToCSV() {
+    const table = document.getElementById('tkPivotResultTable');
+    if (!table || table.rows.length <= 1) {
+        alert('Không có dữ liệu để xuất!');
+        return;
+    }
+
+    let csvContent = '';
+    for (let i = 0; i < table.rows.length; i++) {
+        const row = table.rows[i];
+        const rowData = [];
+        for (let j = 0; j < row.cells.length; j++) {
+            const cell = row.cells[j];
+            const text = cell.innerText.replace(/"/g, '""');
+            const colspan = cell.colSpan || 1;
+            rowData.push(`"${text}"`);
+            for (let k = 1; k < colspan; k++) {
+                rowData.push('""');
+            }
+        }
+        csvContent += rowData.join('\t') + '\r\n';
+    }
+
+    const buffer = new ArrayBuffer(csvContent.length * 2 + 2);
+    const view = new DataView(buffer);
+    view.setUint16(0, 0xFEFF, true);
+    for (let i = 0; i < csvContent.length; i++) {
+        view.setUint16((i + 1) * 2, csvContent.charCodeAt(i), true);
+    }
+
+    const blob = new Blob([buffer], { type: 'text/csv;charset=utf-16le;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'pivot_datadaily_' + new Date().toISOString().slice(0, 10) + '.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+function showThongKePivotCellDetails(el) {
+    const valStr = el.innerText.trim();
+    if (!valStr || valStr === '0' || valStr === '-') return;
+
+    const rowKey = el.dataset.row;
+    const colKey = el.dataset.col;
+    const dataset = tkPivotFilteredData || tkPivotRawData;
+    if (!dataset || dataset.length === 0) return;
+
+    const cellRecords = dataset.filter(row => {
+        let matchRow = true;
+        if (rowKey && rowKey !== 'Tất cả' && tkPivotRows.length > 0) {
+            const rValues = rowKey.split('|||');
+            matchRow = tkPivotRows.every((f, idx) => String(row[f] || '-') === rValues[idx]);
+        }
+        let matchCol = true;
+        if (colKey && colKey !== 'Tổng' && tkPivotCols.length > 0) {
+            const cValues = colKey.split('|||');
+            matchCol = tkPivotCols.every((f, idx) => String(row[f] || '-') === cValues[idx]);
+        }
+        return matchRow && matchCol;
+    });
+
+    if (cellRecords.length === 0) return;
+
+    const titleEl = document.getElementById('pivotListModalTitle');
+    if (titleEl) titleEl.innerText = `Danh sách chi tiết datadaily (${cellRecords.length} dòng)`;
+
+    const bodyEl = document.getElementById('pivotListModalBody');
+    if (!bodyEl) return;
+    bodyEl.innerHTML = '';
+
+    window.pivotDetailList = cellRecords;
+
+    cellRecords.forEach((row, idx) => {
+        const card = document.createElement('div');
+        card.className = 'pivot-detail-card';
+        card.onclick = function() {
+            openDetailFromPivot(idx);
+        };
+
+        const id = tkEscapeHtml(row['Retailer ID'] || '-');
+        const region = tkEscapeHtml(row['Khu vực'] || '-');
+        const source = tkEscapeHtml(row['Nguồn data'] || '-');
+        const staff = tkEscapeHtml(row['Người xử lý'] || '-');
+        const status = tkEscapeHtml(row['Tình trạng xử lý'] || '-');
+        const createdTime = tkEscapeHtml(row['Thời gian tạo'] || '-');
+
+        card.innerHTML = `
+            <div class="pivot-card-header">
+                <span>Retailer ID: ${id}</span>
+                <span style="font-size:12px; color:#3b82f6; font-weight: 600;">Xem chi tiết ➔</span>
+            </div>
+            <div class="pivot-card-body">
+                <div><strong>Khu vực:</strong> ${region}</div>
+                <div><strong>Nguồn:</strong> ${source}</div>
+                <div><strong>Nhân sự:</strong> ${staff}</div>
+                <div><strong>Trạng thái:</strong> ${status} · ${createdTime}</div>
+            </div>
+        `;
+        bodyEl.appendChild(card);
+    });
+
+    const modal = document.getElementById('pivotListModal');
+    if (modal) modal.style.display = 'flex';
 }

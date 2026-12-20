@@ -13,7 +13,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link rel="stylesheet" href="style.css?v=20261220_01">
+    <link rel="stylesheet" href="style.css?v=20261220_02">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         if (localStorage.getItem('theme') === 'dark') {
@@ -517,6 +517,77 @@
                 </div>
             </div>
         </div>
+
+        <!-- Pivot Table datadaily trong tab Data Đổ Theo Ngày -->
+        <div class="tk-pivot-section hidden" id="thongKePivotSection">
+            <div class="tk-pivot-header">
+                <div class="tk-pivot-title-wrap">
+                    <h3 class="tk-pivot-title">📊 Pivot Table Chi Tiết (datadaily)</h3>
+                    <span id="tkPivotCountInfo" class="tk-pivot-subtitle">⏳ Đang tải dữ liệu datadaily...</span>
+                </div>
+                <div class="tk-pivot-controls">
+                    <div class="custom-multiselect tk-pivot-source-filter" id="sourceFilterTKContainer">
+                        <div class="multiselect-trigger" onclick="toggleMultiselect('sourceFilterTKContainer')">
+                            <span class="trigger-text">🏢 Nguồn data</span>
+                            <span class="trigger-arrow">▼</span>
+                        </div>
+                        <div class="multiselect-options hidden" id="sourceFilterTKOptions"></div>
+                    </div>
+                    <button type="button" id="btnToggleTKPivotBuilder" class="toggle-workspace-btn collapsed" onclick="toggleThongKePivotBuilder()">
+                        ⚙️ Tùy biến Pivot (Hiện)
+                    </button>
+                    <button type="button" class="btn-export" onclick="exportThongKePivotToCSV()">📥 Xuất Excel (CSV)</button>
+                </div>
+            </div>
+
+            <div class="pivot-container hidden" id="tkPivotBuilder" style="margin-bottom: 16px;">
+                <div class="pivot-sidebar">
+                    <h3 style="margin-top:0; color:#1e293b; font-size:16px; border-bottom:2px solid #e2e8f0; padding-bottom:8px;">📋 Danh sách Trường (datadaily)</h3>
+                    <div class="pivot-instruction">Kéo thả trường vào các ô bên phải hoặc bấm <strong>+H</strong> (Hàng) / <strong>+C</strong> (Cột) để thêm.</div>
+                    <div class="pivot-fields" id="tkPivotFieldsList"></div>
+                </div>
+                <div class="pivot-main">
+                    <div class="pivot-drop-zones">
+                        <div class="pivot-zone-wrapper">
+                            <span class="pivot-zone-label">↕️ Hàng (Rows)</span>
+                            <div class="pivot-dropzone" id="tkRowDropZone" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)" ondrop="handleTKPivotDrop(event, 'row')">
+                                <div class="placeholder-text">Kéo trường làm hàng dọc ở đây</div>
+                            </div>
+                        </div>
+                        <div class="pivot-zone-wrapper">
+                            <span class="pivot-zone-label">↔️ Cột (Columns)</span>
+                            <div class="pivot-dropzone" id="tkColDropZone" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)" ondrop="handleTKPivotDrop(event, 'col')">
+                                <div class="placeholder-text">Kéo trường làm cột ngang ở đây</div>
+                            </div>
+                        </div>
+                        <div class="pivot-zone-wrapper">
+                            <span class="pivot-zone-label">🔢 Giá trị (Values)</span>
+                            <div class="pivot-value-config">
+                                <div class="pivot-dropzone" id="tkValDropZone" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)" ondrop="handleTKPivotDrop(event, 'val')">
+                                    <div class="placeholder-text">Kéo trường tính toán ở đây</div>
+                                </div>
+                                <select id="tkPivotAggrType" onchange="calculateThongKePivot()">
+                                    <option value="count">Đếm số dòng (Count)</option>
+                                    <option value="count_distinct">Đếm duy nhất (Count Unique)</option>
+                                    <option value="sum">Cộng tổng (Sum - cho cột số)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="pivot-actions">
+                        <button type="button" class="btn-clear" onclick="resetThongKePivotDefaults()">↺ Mặc định (Khu vực × Ngày)</button>
+                        <button type="button" class="btn-clear" onclick="clearThongKePivotSettings()">🧹 Xóa cấu hình</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 8px;">
+                <table id="tkPivotResultTable" class="pivot-table">
+                    <thead id="tkPivotTableHead"></thead>
+                    <tbody id="tkPivotTableBody"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <div id="detailModal" class="modal-overlay">
@@ -1006,11 +1077,11 @@
 
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="utils.js?v=20261208_02"></script>
-    <script src="core.js?v=20261220_03"></script>
+    <script src="core.js?v=20261220_04"></script>
     <script src="tab-tra-cuu.js?v=20261220_01"></script>
     <script src="tab-pivot-treo.js?v=20261208_03"></script>
     <script src="tab-pivot-da-lam.js?v=20261220_01"></script>
-    <script src="tab-thong-ke.js?v=20261208_02"></script>
+    <script src="tab-thong-ke.js?v=20261220_01"></script>
     <script src="tab-leader.js?v=20261208_02"></script>
     <script src="tab-bao-cao.js?v=20261208_02"></script>
     <script src="tab-cham-cong.js?v=20261208_05"></script>
