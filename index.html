@@ -13,7 +13,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link rel="stylesheet" href="style.css?v=20261208_06">
+    <link rel="stylesheet" href="style.css?v=20261220_01">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         if (localStorage.getItem('theme') === 'dark') {
@@ -149,14 +149,17 @@
                 </select>
             </div>
 
-            <div class="filter-container hidden" id="filtersATC" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 15px;">
-                <select id="staffFilterATC"><option value="">👨‍💼 Nhân sự</option></select>
-                <select id="errorTypeFilter">
+            <div class="filter-container hidden" id="filtersATC" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 15px;">
+                <select id="staffFilterATC" onchange="applyFilters()"><option value="">👨‍💼 Nhân sự</option></select>
+                <select id="errorTypeFilter" onchange="applyFilters()">
                     <option value="">⚠️ Tất cả Lỗi</option>
                     <option value="status">Lỗi Tình trạng (Chưa làm)</option>
                     <option value="desc">Lỗi Mô tả (<80)</option>
-                    <option value="template">Lỗi Template (Chưa sửa)</option>
                 </select>
+                <div class="atc-date-filter-wrap">
+                    <input type="text" id="dateRangeFilterATC" placeholder="📅 Ngày check-in (Tất cả)" class="date-picker-input atc-date-input" readonly>
+                    <button type="button" id="clearDateRangeATC" class="atc-date-clear hidden" onclick="clearATCDateFilter()" title="Xóa lọc ngày check-in">✕</button>
+                </div>
             </div>
 
             <div class="filter-container hidden" id="filtersThongKe" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 15px;">
@@ -285,10 +288,6 @@
             <div class="stat-card">
                 <div class="stat-header"><span>Lỗi Mô Tả ngắn hoặc chưa viết (<80)</span> <span class="stat-badge">Error</span></div>
                 <ul class="stat-list" id="dashErrDesc"></ul>
-            </div>
-            <div class="stat-card">
-                <div class="stat-header"><span>Lỗi Template (Chưa sửa Form)</span> <span class="stat-badge">Error</span></div>
-                <ul class="stat-list" id="dashErrTemplate"></ul>
             </div>
         </div>
 
@@ -1008,7 +1007,7 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="utils.js?v=20261208_02"></script>
     <script src="core.js?v=20261220_01"></script>
-    <script src="tab-tra-cuu.js?v=20261208_03"></script>
+    <script src="tab-tra-cuu.js?v=20261220_01"></script>
     <script src="tab-pivot-treo.js?v=20261208_03"></script>
     <script src="tab-pivot-da-lam.js?v=20261220_01"></script>
     <script src="tab-thong-ke.js?v=20261208_02"></script>

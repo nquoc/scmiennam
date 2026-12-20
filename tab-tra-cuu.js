@@ -67,6 +67,7 @@ function setupFilters(data) {
         const staffSelect = document.getElementById('staffFilterATC');
         staffSelect.innerHTML = '<option value="">👨‍💼 Nhân sự</option>';
         staffs.forEach(s => { staffSelect.innerHTML += `<option value="${s}">${s}</option>`; });
+        setupATCDateFilter(data);
     } else if (currentTab === 'kpi') {
         populateLevelKPIFilter(data);
     }
@@ -188,34 +189,22 @@ function renderDashboard(data) {
     } else if (currentTab === 'atcdalam') {
         let errStatus = {};
         let errDesc = {};
-        let errTemplate = {};
         
         data.forEach(row => {
             let staff = row['Người xử lý'];
             if (!staff) return;
             
-            let status = row['Tình trạng xử lý'];
-            // Lỗi Tình trạng: nếu khác "Đã làm"
-            if (status && String(status).trim().toLowerCase() !== "đã làm") {
+            if (isATCStatusError(row)) {
                 errStatus[staff] = (errStatus[staff] || 0) + 1;
             }
             
-            // Lỗi Mô tả: CheckMoTa < 80
-            let checkMoTa = Number(row['CheckMoTa']);
-            if (!isNaN(checkMoTa) && checkMoTa < 80) {
+            if (isATCDescError(row)) {
                 errDesc[staff] = (errDesc[staff] || 0) + 1;
-            }
-
-            // Lỗi Template
-            let moTa = String(row['Mô tả'] || "");
-            if (moTa.includes('Số ngày active last 30 day') || moTa.includes('Nguyên nhân Inactive gần nhất')) {
-                errTemplate[staff] = (errTemplate[staff] || 0) + 1;
             }
         });
 
         document.getElementById('dashErrStatus').innerHTML = genHTML(errStatus, 'err-status');
         document.getElementById('dashErrDesc').innerHTML = genHTML(errDesc, 'err-desc');
-        document.getElementById('dashErrTemplate').innerHTML = genHTML(errTemplate, 'err-template');
     }
 }
 
@@ -268,13 +257,13 @@ function triggerFilter(type, value) {
     } else if (currentTab === 'atcdalam') {
         document.getElementById('staffFilterATC').value = "";
         document.getElementById('errorTypeFilter').value = "";
+        clearATCDateFilter(true);
         
         const sel = document.getElementById('staffFilterATC');
         if ([...sel.options].some(o => o.value === value)) sel.value = value;
         
         if (type === 'err-status') document.getElementById('errorTypeFilter').value = "status";
         if (type === 'err-desc') document.getElementById('errorTypeFilter').value = "desc";
-        if (type === 'err-template') document.getElementById('errorTypeFilter').value = "template";
     }
     
     applyFilters();
@@ -331,36 +320,15 @@ function applyFilters() {
             return matchKeyword && matchSource && matchProvince && matchWard && matchSLA && matchStaff;
         });
     } else if (currentTab === 'atcdalam') {
-        const selectedStaff = document.getElementById('staffFilterATC').value;
-        const errorType = document.getElementById('errorTypeFilter').value;
-        
-        if (selectedStaff) filterTexts.push(`Nhân sự: ${selectedStaff}`);
-        if (errorType === "status") filterTexts.push(`Lỗi: Tình trạng (Chưa làm)`);
-        if (errorType === "desc") filterTexts.push(`Lỗi: Mô tả chưa viết(<80)`);
-        if (errorType === "template") filterTexts.push(`Lỗi: Template (Chưa sửa/xóa)`);
-        
+        const atcResult = getATCFilteredResult();
+        filterTexts = atcResult.filterTexts;
+
         if (filterTexts.length === 0) {
             showEmptyFilterMsg();
             return;
         }
-        
-        filteredData = allData.filter(row => {
-            const matchStaff = selectedStaff === "" || row['Người xử lý'] === selectedStaff;
-            
-            let matchError = true;
-            if (errorType === "status") {
-                let status = row['Tình trạng xử lý'];
-                matchError = (status && String(status).trim().toLowerCase() !== "đã làm");
-            } else if (errorType === "desc") {
-                let checkMoTa = Number(row['CheckMoTa']);
-                matchError = (!isNaN(checkMoTa) && checkMoTa < 80);
-            } else if (errorType === "template") {
-                let moTa = String(row['Mô tả'] || "");
-                matchError = moTa.includes('Số ngày active last 30 day') || moTa.includes('Nguyên nhân Inactive gần nhất');
-            }
-            
-            return matchStaff && matchError;
-        });
+
+        filteredData = atcResult.filteredData;
     } else if (currentTab === 'kpi') {
         const selectedLevels = getSelectedMultiselectValuesKPI('levelFilterKPIOptions');
         if (selectedLevels.length > 0) {
@@ -558,22 +526,170 @@ function openModal(index) {
     document.getElementById('detailModal').style.display = 'flex';
 }
 
-function copyErrorBaoCao() {
-    const selectedStaff = document.getElementById('staffFilterATC') ? document.getElementById('staffFilterATC').value : "";
-    const errorType = document.getElementById('errorTypeFilter') ? document.getElementById('errorTypeFilter').value : "";
-    
-    let dataToProcess = [];
-    if (selectedStaff || errorType) {
-        dataToProcess = window.displayedData || [];
-    } else {
-        dataToProcess = allData || [];
+function isATCStatusError(row) {
+    const status = row && row['Tình trạng xử lý'];
+    return Boolean(status && String(status).trim().toLowerCase() !== 'đã làm');
+}
+
+function isATCDescError(row) {
+    if (!row) return false;
+    const raw = row['CheckMoTa'];
+    if (raw === undefined || raw === null || String(raw).trim() === '') return false;
+    const checkMoTa = Number(raw);
+    return !isNaN(checkMoTa) && checkMoTa < 80;
+}
+
+function formatATCDateVN(isoStr) {
+    if (!isoStr || !isoStr.includes('-')) return isoStr || '';
+    const parts = isoStr.split('-');
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : isoStr;
+}
+
+function getSelectedATCDateRange() {
+    const input = document.getElementById('dateRangeFilterATC');
+    const raw = input ? String(input.value || '').trim() : '';
+    if (!raw) return { fromDayVal: '', toDayVal: '' };
+    const sep = raw.includes(' → ') ? ' → ' : ' to ';
+    const parts = raw.split(sep).map(s => s.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+        return { fromDayVal: parts[0], toDayVal: parts[1] };
     }
+    return { fromDayVal: parts[0] || '', toDayVal: parts[0] || '' };
+}
+
+function updateATCDateClearBtn() {
+    const input = document.getElementById('dateRangeFilterATC');
+    const btn = document.getElementById('clearDateRangeATC');
+    if (!btn) return;
+    if (input && String(input.value || '').trim() !== '') {
+        btn.classList.remove('hidden');
+    } else {
+        btn.classList.add('hidden');
+    }
+}
+
+function clearATCDateFilter(skipApply = false) {
+    if (window.fpATC) {
+        window.fpATC.clear(false);
+    } else {
+        const input = document.getElementById('dateRangeFilterATC');
+        if (input) input.value = '';
+    }
+    updateATCDateClearBtn();
+    if (!skipApply && currentTab === 'atcdalam') {
+        applyFilters();
+    }
+}
+
+function setupATCDateFilter(data) {
+    const input = document.getElementById('dateRangeFilterATC');
+    if (!input) return;
+
+    const dates = (data || []).map(item => {
+        const parsed = typeof parseSheetDateTime === 'function' ? parseSheetDateTime(item['Thời gian checkin']) : null;
+        if (!parsed) return null;
+        return new Date(parsed.year, parsed.month - 1, parsed.day);
+    }).filter(Boolean);
+
+    dates.sort((a, b) => a - b);
+    const minDate = dates.length > 0 ? dates[0] : null;
+    const maxDate = dates.length > 0 ? dates[dates.length - 1] : null;
+
+    if (window.fpATC && window.fpATC.input === input) {
+        window.fpATC.set('minDate', minDate);
+        window.fpATC.set('maxDate', maxDate);
+        window.fpATC.clear(false);
+        updateATCDateClearBtn();
+        return;
+    }
+
+    if (typeof flatpickr === 'function') {
+        window.fpATC = flatpickr(input, {
+            mode: 'range',
+            dateFormat: 'Y-m-d',
+            altInput: true,
+            altFormat: 'd/m/Y',
+            altInputClass: 'date-picker-input atc-date-input',
+            minDate: minDate,
+            maxDate: maxDate,
+            locale: {
+                rangeSeparator: ' → '
+            },
+            onChange: function(selectedDates) {
+                updateATCDateClearBtn();
+                if (selectedDates.length === 0 || selectedDates.length === 2) {
+                    applyFilters();
+                }
+            },
+            onClose: function(selectedDates) {
+                updateATCDateClearBtn();
+                if (selectedDates.length === 1) {
+                    applyFilters();
+                }
+            }
+        });
+    } else {
+        input.removeAttribute('readonly');
+        input.placeholder = 'YYYY-MM-DD → YYYY-MM-DD';
+        input.addEventListener('change', () => {
+            updateATCDateClearBtn();
+            applyFilters();
+        });
+    }
+    updateATCDateClearBtn();
+}
+
+function getATCFilteredResult() {
+    const selectedStaff = document.getElementById('staffFilterATC') ? document.getElementById('staffFilterATC').value : '';
+    const errorType = document.getElementById('errorTypeFilter') ? document.getElementById('errorTypeFilter').value : '';
+    const { fromDayVal, toDayVal } = getSelectedATCDateRange();
+
+    const filterTexts = [];
+    if (selectedStaff) filterTexts.push(`Nhân sự: ${selectedStaff}`);
+    if (errorType === 'status') filterTexts.push('Lỗi: Tình trạng (Chưa làm)');
+    if (errorType === 'desc') filterTexts.push('Lỗi: Mô tả chưa viết(<80)');
+    if (fromDayVal && toDayVal) {
+        filterTexts.push(
+            fromDayVal === toDayVal
+                ? `Ngày check-in: ${formatATCDateVN(fromDayVal)}`
+                : `Ngày check-in: ${formatATCDateVN(fromDayVal)} → ${formatATCDateVN(toDayVal)}`
+        );
+    }
+
+    const filteredData = (allData || []).filter(row => {
+        const matchStaff = selectedStaff === '' || row['Người xử lý'] === selectedStaff;
+
+        let matchError = true;
+        if (errorType === 'status') {
+            matchError = isATCStatusError(row);
+        } else if (errorType === 'desc') {
+            matchError = isATCDescError(row);
+        }
+
+        let matchDate = true;
+        if (fromDayVal && toDayVal) {
+            const parsedCI = typeof parseSheetDateTime === 'function' ? parseSheetDateTime(row['Thời gian checkin']) : null;
+            const rowDateISO = parsedCI ? parsedCI.dateISO : '';
+            matchDate = Boolean(rowDateISO && rowDateISO >= fromDayVal && rowDateISO <= toDayVal);
+        }
+
+        return matchStaff && matchError && matchDate;
+    });
+
+    return { selectedStaff, errorType, fromDayVal, toDayVal, filterTexts, filteredData };
+}
+
+function copyErrorBaoCao() {
+    const { errorType, filterTexts, filteredData } = getATCFilteredResult();
+    const dataToProcess = filterTexts.length > 0 ? filteredData : (allData || []);
 
     if (dataToProcess.length === 0) {
         alert("Không có dữ liệu lỗi nào để copy!");
         return;
     }
 
+    const includeStatus = !errorType || errorType === 'status';
+    const includeDesc = !errorType || errorType === 'desc';
     const reportData = {};
 
     dataToProcess.forEach(row => {
@@ -582,21 +698,12 @@ function copyErrorBaoCao() {
 
         const errors = [];
 
-        const status = row['Tình trạng xử lý'];
-        if (status && String(status).trim().toLowerCase() !== "đã làm") {
+        if (includeStatus && isATCStatusError(row)) {
             errors.push("Chưa làm");
         }
 
-        const checkMoTa = Number(row['CheckMoTa']);
-        if (!isNaN(checkMoTa) && checkMoTa < 80) {
+        if (includeDesc && isATCDescError(row)) {
             errors.push("Mô tả < 80");
-        }
-
-
-
-        const moTa = String(row['Mô tả'] || "");
-        if (moTa.includes('Số ngày active last 30 day') || moTa.includes('Nguyên nhân Inactive gần nhất')) {
-            errors.push("Chưa sửa Template");
         }
 
         if (errors.length > 0) {
