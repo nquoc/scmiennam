@@ -27,7 +27,7 @@ Hệ thống không có database riêng mà lấy dữ liệu **100% trực ti�
 | **DATA TREO** (`data`) | `'data'!A1:M` + `'Thống Kê'!A1:A25` | Lấy toàn bộ dòng có `Người xử lý` khác rỗng (không lọc cột `Tinh hay không`); gắn mốc thời gian update từ `'Thống Kê'!A14` | `data` (`crm_dashboard_cache_v2_data`) |
 | **Lỗi Ghi Nhận ATC** (`atcdalam`) | `'atcdalam'!A1:P` + `'Thống Kê'!A1:A25` | Chỉ lấy dòng có `Retailer ID` khác rỗng và loại trừ Coacher `8201 - Nguyễn Ái Quốc` | `atcdalam` (`crm_dashboard_cache_v2_atcdalam`) |
 | **Data Đổ Theo Ngày** (`thongke`) | `'Thống Kê'!K3:AQ25` (`gid=2048728675`) | Lấy toàn bộ dòng có `Khu vực` / `Tỉnh/Thành phố` đến dòng `Grand Total` và các cột ngày `1..31` | `thongke` (`crm_dashboard_cache_v2_thongke`) |
-| **Chi tiết Data Đổ Theo Ngày** (`datadaily`) | `'datadaily'!A1:Q` (`gid=1722342203`) | Đọc các dòng có `Retailer ID` & `Người xử lý` khác rỗng và `Khu vực` khác `"Khác"` để dựng Pivot Table (`Khu vực` × `Ngay`, đếm `Retailer ID`, lọc `Nguồn data`) và bảng TB/Tỉnh/Nguồn | `datadaily` (`crm_dashboard_cache_v2_datadaily`) |
+| **Chi tiết Data Đổ Theo Ngày** (`datadaily`) | `'datadaily'!A1:Z` (`gid=1722342203`) | Đọc các dòng có `Retailer ID` & `Người xử lý` khác rỗng và `Khu vực` khác `"Khác"` (hỗ trợ `Product`, chuẩn hóa cột ngày `)`/`Ngay`) để dựng Pivot Table (`Khu vực` × `Ngay`, đếm `Retailer ID`, lọc `Nguồn data` & `Product`) và bảng TB/Tỉnh/Nguồn | `datadaily` (`crm_dashboard_cache_v2_datadaily`) |
 
 ### B. File 2 — `Chấm Công SC Tỉnh - MN` (`1mEuMm3Pntsn3HenWQ33aNlRG50W9daVM5HjrV9pmxY8`)
 

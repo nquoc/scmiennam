@@ -526,6 +526,13 @@
                     <span id="tkPivotCountInfo" class="tk-pivot-subtitle">⏳ Đang tải dữ liệu datadaily...</span>
                 </div>
                 <div class="tk-pivot-controls">
+                    <div class="custom-multiselect tk-pivot-source-filter" id="productFilterTKContainer">
+                        <div class="multiselect-trigger" onclick="toggleMultiselect('productFilterTKContainer')">
+                            <span class="trigger-text">📦 Product</span>
+                            <span class="trigger-arrow">▼</span>
+                        </div>
+                        <div class="multiselect-options hidden" id="productFilterTKOptions"></div>
+                    </div>
                     <div class="custom-multiselect tk-pivot-source-filter" id="sourceFilterTKContainer">
                         <div class="multiselect-trigger" onclick="toggleMultiselect('sourceFilterTKContainer')">
                             <span class="trigger-text">🏢 Nguồn data</span>
@@ -1095,11 +1102,11 @@
 
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="utils.js?v=20261208_02"></script>
-    <script src="core.js?v=20261220_06"></script>
+    <script src="core.js?v=20261220_07"></script>
     <script src="tab-tra-cuu.js?v=20261220_01"></script>
     <script src="tab-pivot-treo.js?v=20261208_03"></script>
     <script src="tab-pivot-da-lam.js?v=20261220_01"></script>
-    <script src="tab-thong-ke.js?v=20261220_03"></script>
+    <script src="tab-thong-ke.js?v=20261220_04"></script>
     <script src="tab-leader.js?v=20261208_02"></script>
     <script src="tab-bao-cao.js?v=20261208_02"></script>
     <script src="tab-cham-cong.js?v=20261208_05"></script>

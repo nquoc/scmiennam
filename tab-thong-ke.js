@@ -395,40 +395,45 @@ function initThongKePivotWorkspace(data) {
         tkPivotVals = ['Retailer ID'];
     }
 
-    setupThongKePivotSourceFilter(tkPivotRawData);
+    setupThongKePivotFilters(tkPivotRawData);
     updateTKPivotDropZonesUI();
     calculateThongKePivot();
 }
 
-function setupThongKePivotSourceFilter(data) {
-    const optionsEl = document.getElementById('sourceFilterTKOptions');
+function populateThongKeMultiselect(containerId, optionsId, selectAllId, optPrefix, defaultLabel, values) {
+    const optionsEl = document.getElementById(optionsId);
     if (!optionsEl) return;
-
-    const sources = [...new Set((data || []).map(row => {
-        const s = String(row['Nguồn data'] || '').trim();
-        return s || '(Trống)';
-    }))].sort((a, b) => a.localeCompare(b, 'vi'));
 
     let html = `
         <div class="multiselect-option select-all-option">
-            <input type="checkbox" id="tk_src_opt_all" onchange="toggleSelectAllTK('sourceFilterTKContainer', 'sourceFilterTKOptions', this, '🏢 Nguồn data')">
-            <label for="tk_src_opt_all" style="font-weight: bold; color: #3b82f6;">Chọn tất cả</label>
+            <input type="checkbox" id="${selectAllId}" onchange="toggleSelectAllTK('${containerId}', '${optionsId}', this, '${defaultLabel}')">
+            <label for="${selectAllId}" style="font-weight: bold; color: #3b82f6;">Chọn tất cả</label>
         </div>
         <div style="border-bottom: 1px solid #e2e8f0; margin: 4px 0; opacity: 0.5;"></div>
     `;
-    sources.forEach((src, idx) => {
+    values.forEach((val, idx) => {
         html += `
             <div class="multiselect-option">
-                <input type="checkbox" id="tk_src_opt_${idx}" value="${tkEscapeHtml(src)}" onchange="onMultiselectCheckboxChangeTK('sourceFilterTKContainer', 'sourceFilterTKOptions', 'tk_src_opt_all', '🏢 Nguồn data')">
-                <label for="tk_src_opt_${idx}">${tkEscapeHtml(src)}</label>
+                <input type="checkbox" id="${optPrefix}_${idx}" value="${tkEscapeHtml(val)}" onchange="onMultiselectCheckboxChangeTK('${containerId}', '${optionsId}', '${selectAllId}', '${defaultLabel}')">
+                <label for="${optPrefix}_${idx}">${tkEscapeHtml(val)}</label>
             </div>
         `;
     });
     optionsEl.innerHTML = html;
 
     if (typeof updateMultiselectTriggerText === 'function') {
-        updateMultiselectTriggerText('sourceFilterTKContainer', 'sourceFilterTKOptions', '🏢 Nguồn data');
+        updateMultiselectTriggerText(containerId, optionsId, defaultLabel);
     }
+}
+
+function setupThongKePivotFilters(data) {
+    const sources = [...new Set((data || []).map(row => String(row['Nguồn data'] || '').trim() || '(Trống)'))]
+        .sort((a, b) => a.localeCompare(b, 'vi'));
+    populateThongKeMultiselect('sourceFilterTKContainer', 'sourceFilterTKOptions', 'tk_src_opt_all', 'tk_src_opt', '🏢 Nguồn data', sources);
+
+    const products = [...new Set((data || []).map(row => String(row['Product'] || '').trim() || '(Trống)'))]
+        .sort((a, b) => a.localeCompare(b, 'vi'));
+    populateThongKeMultiselect('productFilterTKContainer', 'productFilterTKOptions', 'tk_prod_opt_all', 'tk_prod_opt', '📦 Product', products);
 }
 
 function toggleSelectAllTK(containerId, optionsId, selectAllCheckbox, defaultLabel) {
@@ -474,6 +479,9 @@ function getFilteredThongKePivotData() {
     const selectedSources = typeof getSelectedMultiselectValues === 'function'
         ? getSelectedMultiselectValues('sourceFilterTKOptions')
         : [];
+    const selectedProducts = typeof getSelectedMultiselectValues === 'function'
+        ? getSelectedMultiselectValues('productFilterTKOptions')
+        : [];
     const selectedProv = document.getElementById('provinceFilterThongKe') ? document.getElementById('provinceFilterThongKe').value : '';
     const fromDayVal = document.getElementById('fromDayFilter') ? document.getElementById('fromDayFilter').value : '';
     const toDayVal = document.getElementById('toDayFilter') ? document.getElementById('toDayFilter').value : '';
@@ -485,6 +493,10 @@ function getFilteredThongKePivotData() {
         if (selectedSources.length > 0) {
             const rowSource = String(row['Nguồn data'] || '').trim() || '(Trống)';
             if (!selectedSources.includes(rowSource)) return false;
+        }
+        if (selectedProducts.length > 0) {
+            const rowProduct = String(row['Product'] || '').trim() || '(Trống)';
+            if (!selectedProducts.includes(rowProduct)) return false;
         }
         if (selectedProv) {
             const rowRegion = String(row['Khu vực'] || row['Tỉnh/Thành phố'] || '').trim();
@@ -1102,6 +1114,7 @@ function openDataDailyDetailModal(cellRecords, titleText, onBack = null) {
         const id = tkEscapeHtml(row['Retailer ID'] || '-');
         const region = tkEscapeHtml(row['Khu vực'] || '-');
         const source = tkEscapeHtml(row['Nguồn data'] || '-');
+        const product = tkEscapeHtml(row['Product'] || '-');
         const staff = tkEscapeHtml(row['Người xử lý'] || '-');
         const status = tkEscapeHtml(row['Tình trạng xử lý'] || '-');
         const createdTime = tkEscapeHtml(row['Thời gian tạo'] || '-');
@@ -1113,7 +1126,7 @@ function openDataDailyDetailModal(cellRecords, titleText, onBack = null) {
             </div>
             <div class="pivot-card-body">
                 <div><strong>Khu vực:</strong> ${region}</div>
-                <div><strong>Nguồn:</strong> ${source}</div>
+                <div><strong>Nguồn / Product:</strong> ${source} · ${product}</div>
                 <div><strong>Nhân sự:</strong> ${staff}</div>
                 <div><strong>Trạng thái:</strong> ${status} · ${createdTime}</div>
             </div>

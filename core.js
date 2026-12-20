@@ -459,36 +459,89 @@ async function fetchSheetDataDirect(tabName) {
 
             if (tabName === 'thongke') {
                 const tkValues = await fetchGoogleSheetValues(CRM_SPREADSHEET_ID, "'Thống Kê'!K3:AQ25");
-                if (!tkValues || tkValues.length < 2) return [];
-                const headers = tkValues[0].map(h => String(h || '').trim());
                 const out = [];
-                for (let i = 1; i < tkValues.length; i++) {
-                    const r = tkValues[i];
-                    const prov = r && r[0] ? String(r[0]).trim() : '';
-                    if (!prov) break;
-                    const obj = {};
-                    headers.forEach((h, idx) => {
-                        if (!h) return;
-                        const rawVal = r[idx];
-                        if (idx === 0 || h === 'Tỉnh/Thành phố' || h === 'Khu vực') {
-                            obj['Tỉnh/Thành phố'] = prov;
-                        } else if (rawVal === undefined || rawVal === null || String(rawVal).trim() === '') {
-                            obj[h] = '';
-                        } else {
-                            const n = parseSheetNumber(rawVal, NaN);
-                            obj[h] = Number.isFinite(n) ? n : String(rawVal).trim();
+                if (tkValues && tkValues.length >= 2) {
+                    const headers = tkValues[0].map(h => String(h || '').trim());
+                    const hasDayCols = headers.some((h, idx) => idx > 0 && /^\d+$/.test(h));
+                    if (hasDayCols) {
+                        for (let i = 1; i < tkValues.length; i++) {
+                            const r = tkValues[i];
+                            const prov = r && r[0] ? String(r[0]).trim() : '';
+                            if (!prov) break;
+                            const obj = {};
+                            headers.forEach((h, idx) => {
+                                if (!h) return;
+                                const rawVal = r[idx];
+                                if (idx === 0 || h === 'Tỉnh/Thành phố' || h === 'Khu vực') {
+                                    obj['Tỉnh/Thành phố'] = prov;
+                                } else if (rawVal === undefined || rawVal === null || String(rawVal).trim() === '') {
+                                    obj[h] = '';
+                                } else {
+                                    const n = parseSheetNumber(rawVal, NaN);
+                                    obj[h] = Number.isFinite(n) ? n : String(rawVal).trim();
+                                }
+                            });
+                            out.push(obj);
+                            if (prov === 'Grand Total') break;
                         }
-                    });
-                    out.push(obj);
-                    if (prov === 'Grand Total') break;
+                    }
                 }
-                return out;
+                const hasRegionRows = out.some(r => r['Tỉnh/Thành phố'] && r['Tỉnh/Thành phố'] !== 'Grand Total');
+                if (hasRegionRows) {
+                    return out;
+                }
+
+                // Fallback tự tổng hợp từ datadaily nếu bảng Pivot trong sheet 'Thống Kê' bị lỗi/chưa có cột ngày
+                const dailyRows = await fetchSheetDataDirect('datadaily');
+                if (!dailyRows || dailyRows.length === 0) return [];
+                const daySet = new Set();
+                const regionMap = {};
+                dailyRows.forEach(row => {
+                    const region = String(row['Khu vực'] || '').trim();
+                    const dayNum = Number(row['Ngay']);
+                    if (!region || !Number.isFinite(dayNum) || dayNum <= 0) return;
+                    daySet.add(dayNum);
+                    regionMap[region] = regionMap[region] || {};
+                    regionMap[region][dayNum] = (regionMap[region][dayNum] || 0) + 1;
+                });
+                const days = Array.from(daySet).sort((a, b) => a - b);
+                const regions = Object.keys(regionMap).sort((a, b) => a.localeCompare(b, 'vi'));
+                const built = [];
+                const colTotals = {};
+                let grandTotal = 0;
+                regions.forEach(reg => {
+                    const item = { 'Tỉnh/Thành phố': reg };
+                    let rowTotal = 0;
+                    days.forEach(d => {
+                        const c = regionMap[reg][d] || 0;
+                        item[String(d)] = c > 0 ? c : '';
+                        rowTotal += c;
+                        colTotals[d] = (colTotals[d] || 0) + c;
+                    });
+                    item['Grand Total'] = rowTotal;
+                    grandTotal += rowTotal;
+                    built.push(item);
+                });
+                if (built.length > 0) {
+                    const gtRow = { 'Tỉnh/Thành phố': 'Grand Total' };
+                    days.forEach(d => { gtRow[String(d)] = colTotals[d] || 0; });
+                    gtRow['Grand Total'] = grandTotal;
+                    built.push(gtRow);
+                }
+                return built;
             }
 
             if (tabName === 'datadaily') {
-                const ddValues = await fetchGoogleSheetValues(CRM_SPREADSHEET_ID, "'datadaily'!A1:Q");
+                const ddValues = await fetchGoogleSheetValues(CRM_SPREADSHEET_ID, "'datadaily'!A1:Z");
                 if (!ddValues || ddValues.length < 2) return [];
-                const headers = ddValues[0].map(h => String(h || '').trim());
+                const headers = ddValues[0].map((h, idx) => {
+                    const rawH = String(h || '').trim();
+                    if (rawH === ')' || rawH.toLowerCase() === 'ngày' || rawH.toLowerCase() === 'ngay') {
+                        return 'Ngay';
+                    }
+                    if (!rawH && idx === 16) return 'Ngay';
+                    return rawH;
+                });
                 const out = [];
                 for (let i = 1; i < ddValues.length; i++) {
                     const r = ddValues[i];
@@ -910,14 +963,14 @@ function getInitialDashboardTab() {
 window.onload = function() {
     // Tự động dọn sạch cache cũ khi chuyển sang nguồn Google Sheets API v4 trực tiếp
     try {
-        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v5') {
+        if (sessionStorage.getItem('crm_data_source_v') !== 'gsheets_direct_v6') {
             for (let i = sessionStorage.length - 1; i >= 0; i--) {
                 const k = sessionStorage.key(i);
                 if (k && k.startsWith(API_CACHE_KEY_PREFIX)) {
                     sessionStorage.removeItem(k);
                 }
             }
-            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v5');
+            sessionStorage.setItem('crm_data_source_v', 'gsheets_direct_v6');
         }
         const rawNC = sessionStorage.getItem('crm_dashboard_cache_v2_ngaycong');
         if (rawNC && (rawNC.includes('"data":[]') || rawNC.includes('"data": []') || !rawNC.includes('B524:H541'))) {
