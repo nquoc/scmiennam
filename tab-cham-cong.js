@@ -1,73 +1,5 @@
 // --- TAB CHẤM CÔNG SC (TRỰC TIẾP TRÊN TRÌNH DUYỆT WEB APP / MOBILE RESPONSIVE UI) ---
-
-const BOT_CREDENTIALS_URL = "https://script.google.com/macros/s/AKfycbwHmR0xSG4uZrBdyPrv-lypX5qjP1bOC2Ca1_8vY1oRfIAe_LeFnJa7wAWrGzCmPrU/exec?action=getBotCredentials&apiKey=my_secret_token_2026";
-let SA_CONFIG = null;
-let botAuthPromise = null;
-
-async function getBotAuthData() {
-    if (SA_CONFIG && SA_CONFIG.client_email && SA_CONFIG.private_key) {
-        return SA_CONFIG;
-    }
-    // Check sessionStorage cache first to speed up page reloads
-    try {
-        const cached = sessionStorage.getItem('crm_bot_auth_v1');
-        if (cached) {
-            const parsed = JSON.parse(cached);
-            if (parsed && (parsed.access_token || (parsed.client_email && parsed.private_key))) {
-                if (parsed.client_email) {
-                    SA_CONFIG = parsed;
-                    window.SA_CONFIG = SA_CONFIG;
-                }
-                return parsed;
-            }
-        }
-    } catch(e) {}
-
-    if (!botAuthPromise) {
-        botAuthPromise = (async () => {
-            try {
-                const res = await fetch(BOT_CREDENTIALS_URL);
-                if (!res.ok) throw new Error(`Lỗi tải Bot Auth: HTTP ${res.status}`);
-                const json = await res.json();
-                if (json && json.status === 'success') {
-                    let result = null;
-                    if (json.access_token) {
-                        result = { access_token: json.access_token, expires_in: json.expires_in || 3300 };
-                    } else if (json.credentials) {
-                        result = {
-                            client_email: json.credentials.client_email,
-                            private_key: json.credentials.private_key
-                        };
-                        SA_CONFIG = result;
-                        window.SA_CONFIG = SA_CONFIG;
-                    }
-                    if (result) {
-                        try {
-                            sessionStorage.setItem('crm_bot_auth_v1', JSON.stringify(result));
-                        } catch(e) {}
-                        return result;
-                    }
-                }
-                throw new Error((json && json.message) || 'Phản hồi không hợp lệ từ Bot API');
-            } finally {
-                botAuthPromise = null;
-            }
-        })();
-    }
-    return await botAuthPromise;
-}
-
-async function getBotCredentials() {
-    const authData = await getBotAuthData();
-    return authData;
-}
-
-// Tự động tải trước credentials/token trong nền
-try {
-    getBotAuthData().catch(err => console.warn('Bot auth prefetch:', err));
-} catch(e) {}
-const SPREADSHEET_ID = '1mEuMm3Pntsn3HenWQ33aNlRG50W9daVM5HjrV9pmxY8';
-const TARGET_SHEET = 'Chi tiết công MN (Tỉnh & HCM)';
+// Tận dụng dịch vụ OAuth2 Service Account & Google Sheets API v4 dùng chung từ core.js
 const LOCAL_API_BASE = 'http://localhost:3001/api/chamcong';
 
 // Danh sách mã và họ tên nhân sự Team HCM (còn lại thuộc Team Tỉnh)
@@ -94,10 +26,9 @@ function getStaffTeam(staffName, maNv) {
 window.chamCongCurrentDay = (new Date()).getDate().toString();
 window.chamCongData = [];
 window.chamCongEditedRows = {};
-window.chamCongMonthlyData = null;
+window.chamCongMonthlyData = window.chamCongMonthlyData || null;
 window.chamCongViewMode = (window.innerWidth <= 768) ? 'card' : 'table';
 window.chamCongConnectionMode = '';
-let directTokenCache = { token: null, expiresAt: 0 };
 let chamCongNoticeTimer = null;
 
 // Ensure custom CSS is injected
@@ -467,8 +398,7 @@ let chamCongNoticeTimer = null;
         .cc-modal {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(15, 23, 42, 0.72);
-            backdrop-filter: blur(4px);
+            background: rgba(15, 23, 42, 0.65);
             z-index: 99999;
             display: flex;
             align-items: center;
@@ -579,95 +509,9 @@ let chamCongNoticeTimer = null;
     document.head.appendChild(style);
 })();
 
-async function getDirectAccessToken() {
-    const now = Math.floor(Date.now() / 1000);
-    if (directTokenCache.token && directTokenCache.expiresAt > now + 300) {
-        return directTokenCache.token;
-    }
-
-    const saConfig = await getBotCredentials();
-    if (saConfig && saConfig.access_token) {
-        directTokenCache.token = saConfig.access_token;
-        directTokenCache.expiresAt = now + (saConfig.expires_in || 3300);
-        return saConfig.access_token;
-    }
-
-    function base64UrlEncode(str) {
-        return btoa(unescape(encodeURIComponent(str))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-    }
-
-    function base64UrlEncodeBuffer(buffer) {
-        let binary = '';
-        const bytes = new Uint8Array(buffer);
-        for (let i = 0; i < bytes.byteLength; i++) {
-            binary += String.fromCharCode(bytes[i]);
-        }
-        return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-    }
-
-    const header = { alg: 'RS256', typ: 'JWT' };
-    const payload = {
-        iss: saConfig.client_email,
-        scope: 'https://www.googleapis.com/auth/spreadsheets',
-        aud: 'https://oauth2.googleapis.com/token',
-        exp: now + 3600,
-        iat: now
-    };
-
-    const encodedHeader = base64UrlEncode(JSON.stringify(header));
-    const encodedPayload = base64UrlEncode(JSON.stringify(payload));
-    const unsignedToken = `${encodedHeader}.${encodedPayload}`;
-
-    const pemContents = saConfig.private_key
-        .replace(/-----BEGIN PRIVATE KEY-----/g, '')
-        .replace(/-----END PRIVATE KEY-----/g, '')
-        .replace(/\s+/g, '');
-    
-    const binaryDerString = atob(pemContents);
-    const binaryDer = new Uint8Array(binaryDerString.length);
-    for (let i = 0; i < binaryDerString.length; i++) {
-        binaryDer[i] = binaryDerString.charCodeAt(i);
-    }
-
-    const cryptoKey = await window.crypto.subtle.importKey(
-        'pkcs8',
-        binaryDer.buffer,
-        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-        false,
-        ['sign']
-    );
-
-    const signature = await window.crypto.subtle.sign(
-        'RSASSA-PKCS1-v1_5',
-        cryptoKey,
-        new TextEncoder().encode(unsignedToken)
-    );
-
-    const jwt = `${unsignedToken}.${base64UrlEncodeBuffer(signature)}`;
-
-    const response = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            assertion: jwt
-        })
-    });
-
-    const data = await response.json();
-    if (data.access_token) {
-        directTokenCache.token = data.access_token;
-        directTokenCache.expiresAt = now + (data.expires_in || 3600);
-        return data.access_token;
-    } else {
-        throw new Error(data.error_description || 'Không lấy được Token từ Google OAuth2');
-    }
-}
-window.SA_CONFIG = SA_CONFIG;
-window.getBotCredentials = getBotCredentials;
+// Đảm bảo các biến global luôn sẵn sàng kể cả khi chạy độc lập
 window.SPREADSHEET_ID = SPREADSHEET_ID;
 window.TARGET_SHEET = TARGET_SHEET;
-window.getDirectAccessToken = getDirectAccessToken;
 
 function initChamCongTab() {
     updateChamCongViewToggleButtons();
@@ -698,42 +542,35 @@ async function fetchChamCongData() {
         statusEl.innerHTML = '<span style="color:#f59e0b;">⏳ Đang kết nối API Google Sheets...</span>';
     }
 
-    // Try Local Server first
+    // Ưu tiên gọi trực tiếp Google Sheets API v4 (Service Account OAuth2)
     try {
-        const localRes = await fetch(`${LOCAL_API_BASE}?day=ALL`);
-        if (localRes.ok) {
-            const res = await localRes.json();
-            if (res.status === 'success') {
-                processAndRenderChamCongData(res.data, 'Local API / Service Account');
-                return;
-            }
-        }
-    } catch (e) {
-        console.log("Local API không sẵn sàng, dùng Direct Browser OAuth2...", e);
-    }
+        const rows = typeof fetchGoogleSheetValues === 'function'
+            ? await fetchGoogleSheetValues(SPREADSHEET_ID, `'${TARGET_SHEET}'!A2:L`)
+            : await (async () => {
+                const token = await getDirectAccessToken();
+                const sheetUrl = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/'${encodeURIComponent(TARGET_SHEET)}'!A2:L`;
+                const res = await fetch(sheetUrl, { headers: { 'Authorization': `Bearer ${token}` } });
+                if (!res.ok) throw new Error(`Google Sheets API Error: ${res.status}`);
+                const dataJson = await res.json();
+                return dataJson.values || [];
+            })();
 
-    // Direct Browser Web Crypto API Fallback — load ALL rows
-    try {
-        const token = await getDirectAccessToken();
-        const sheetUrl = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/'${encodeURIComponent(TARGET_SHEET)}'!A2:L`;
-        const res = await fetch(sheetUrl, {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        
-        if (!res.ok) throw new Error(`Google Sheets API Error: ${res.status}`);
-        const dataJson = await res.json();
-        const rows = dataJson.values || [];
-        
         const records = [];
-
         for (let idx = 0; idx < rows.length; idx++) {
             const row = rows[idx];
-            if (row && row[1]) {
+            if (!row) continue;
+            const staffCell = String(row[1] || '').trim();
+            // Dừng ngay khi chạm bảng tổng hợp cuối sheet (Row 502: 'Tên NS')
+            if (staffCell === 'Tên NS' || String(row[6] || '').trim().toUpperCase() === 'TỔNG OFF') {
+                break;
+            }
+            if (staffCell) {
                 const dayVal = String(row[4] || '').trim();
+                if (dayVal.includes('.')) continue; // Tránh số thập phân từ bảng tổng hợp
                 records.push({
-                    row_index: idx + 2,  // +2 vì bắt đầu từ row 2 trên sheet
+                    row_index: idx + 2, // +2 vì bắt đầu từ row 2 trên sheet
                     stt: row[0] || '',
-                    staff: row[1] || '',
+                    staff: staffCell,
                     ma_nv: row[2] || '',
                     thu: row[3] || '',
                     ngay: dayVal,
@@ -748,16 +585,29 @@ async function fetchChamCongData() {
             }
         }
 
-        processAndRenderChamCongData(records, 'Direct Browser (Zero-Server)');
-    } catch (err) {
-        console.error("Lỗi tải dữ liệu chấm công:", err);
+        processAndRenderChamCongData(records, 'Google Sheets API v4 (Service Account)');
+        return;
+    } catch (directErr) {
+        console.warn("Direct Google Sheets API lỗi, thử fallback Local API...", directErr);
+        try {
+            const localRes = await fetch(`${LOCAL_API_BASE}?day=ALL`);
+            if (localRes.ok) {
+                const res = await localRes.json();
+                if (res.status === 'success') {
+                    processAndRenderChamCongData(res.data, 'Local API / Service Account');
+                    return;
+                }
+            }
+        } catch (e) {}
+
+        console.error("Lỗi tải dữ liệu chấm công:", directErr);
         if (statusEl) {
-            statusEl.innerHTML = `<span style="color:#ef4444; font-weight:700;">⚠️ Lỗi kết nối Google Sheets: ${err.message}</span>`;
+            statusEl.innerHTML = `<span style="color:#ef4444; font-weight:700;">⚠️ Lỗi kết nối Google Sheets: ${directErr.message}</span>`;
         }
         container.innerHTML = `
             <div style="text-align:center; padding:30px; background:rgba(239, 68, 68, 0.1); border:1px solid #ef4444; border-radius:10px; color:#ef4444;">
                 <h4 style="margin-top:0;">⚠️ Lỗi tải dữ liệu Chấm Công</h4>
-                <p style="font-size:13.5px; margin-bottom:10px;">${err.message}</p>
+                <p style="font-size:13.5px; margin-bottom:10px;">${directErr.message}</p>
                 <button onclick="fetchChamCongData()" style="background:#ef4444; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">🔄 Thử lại</button>
             </div>
         `;
@@ -790,6 +640,7 @@ function processAndRenderChamCongData(data, connectionMode) {
     try {
         const cachePrefix = typeof API_CACHE_KEY_PREFIX !== 'undefined' ? API_CACHE_KEY_PREFIX : 'crm_dashboard_cache_v2_';
         sessionStorage.removeItem(cachePrefix + 'chamcong_daily_v1');
+        sessionStorage.removeItem(cachePrefix + 'chamcong_daily_v2');
     } catch (e) {}
     window.chamCongData = [];
     window.chamCongEditedRows = {};
@@ -1493,39 +1344,54 @@ async function submitChamCongToGoogleSheets() {
     try {
         let successMessage = '';
         try {
-            const localRes = await fetch(`${LOCAL_API_BASE}/submit`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ updates })
-            });
-            if (localRes.ok) {
-                const localData = await localRes.json();
-                if (localData.status === 'success') successMessage = localData.message;
-            }
-        } catch (localError) {
-            console.log('Local Server submit không khả dụng, chuyển sang Google Sheets API.', localError);
-        }
-
-        if (!successMessage) {
-            const token = await getDirectAccessToken();
+            let token = await getDirectAccessToken(false);
             const dataBatch = updates.map(item => ({
                 range: `'${TARGET_SHEET}'!K${item.row_index}:L${item.row_index}`,
                 values: [[item.cham_cong, item.ghi_chu]]
             }));
             const batchUrl = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values:batchUpdate`;
-            const res = await fetch(batchUrl, {
+            let res = await fetch(batchUrl, {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: dataBatch })
             });
+            if (res.status === 401) {
+                try { sessionStorage.removeItem('crm_bot_auth_v1'); } catch (e) {}
+                token = await getDirectAccessToken(true);
+                res = await fetch(batchUrl, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: dataBatch })
+                });
+            }
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
                 throw new Error(errData.error?.message || `Lỗi Sheets API ${res.status}`);
             }
             successMessage = `Đã nộp thành công ${updates.length} dòng.`;
+        } catch (directSubmitErr) {
+            console.warn('Direct Sheets submit lỗi, thử Local Server fallback...', directSubmitErr);
+            const localRes = await fetch(`${LOCAL_API_BASE}/submit`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ updates })
+            });
+            if (!localRes.ok) throw directSubmitErr;
+            const localData = await localRes.json();
+            if (localData.status !== 'success') throw directSubmitErr;
+            successMessage = localData.message;
         }
 
         window.chamCongEditedRows = {};
+        window._pivotDailyChamCongRecords = null;
+        window.chamCongMonthlyData = null;
+        if (typeof cacheData !== 'undefined') cacheData['ngaycong'] = null;
+        try {
+            const cachePrefix = typeof API_CACHE_KEY_PREFIX !== 'undefined' ? API_CACHE_KEY_PREFIX : 'crm_dashboard_cache_v2_';
+            sessionStorage.removeItem(cachePrefix + 'chamcong_daily_v1');
+            sessionStorage.removeItem(cachePrefix + 'chamcong_daily_v2');
+            sessionStorage.removeItem(cachePrefix + 'ngaycong');
+        } catch (e) {}
         showChamCongNotice(`✅ ${successMessage}`, 'success');
         await fetchChamCongData();
     } catch (err) {
@@ -1567,26 +1433,31 @@ async function fetchMonthlyChamCongData(forceRefresh = false) {
 
     try {
         let rows = null;
-        // Try local server first
         try {
-            const locRes = await fetch(`${LOCAL_API_BASE}/monthly`);
-            if (locRes.ok) {
-                const locJson = await locRes.json();
-                if (locJson.status === 'success' && Array.isArray(locJson.data)) {
-                    rows = locJson.data;
+            if (typeof fetchGoogleSheetValues === 'function' && typeof extractAttendanceSummaryTables === 'function') {
+                const summaryBlocks = await fetchGoogleSheetValues(SPREADSHEET_ID, `'${TARGET_SHEET}'!B495:O650`);
+                const extracted = extractAttendanceSummaryTables(summaryBlocks);
+                if (extracted.monthlyTable && extracted.monthlyTable.length > 0) {
+                    rows = extracted.monthlyTable;
                 }
             }
-        } catch (e) {
-            // fallback
-        }
-
-        if (!rows) {
-            const token = await getDirectAccessToken();
-            const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/'${encodeURIComponent(TARGET_SHEET)}'!B502:O519`;
-            const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
-            if (!res.ok) throw new Error(`Google Sheets API Error ${res.status}`);
-            const dataJson = await res.json();
-            rows = dataJson.values || [];
+            if (!rows) {
+                const token = await getDirectAccessToken();
+                const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/'${encodeURIComponent(TARGET_SHEET)}'!B533:O551`;
+                const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
+                if (!res.ok) throw new Error(`Google Sheets API Error ${res.status}`);
+                const dataJson = await res.json();
+                rows = dataJson.values || [];
+            }
+        } catch (directMonthlyErr) {
+            const locRes = await fetch(`${LOCAL_API_BASE}/monthly`);
+            if (!locRes.ok) throw directMonthlyErr;
+            const locJson = await locRes.json();
+            if (locJson.status === 'success' && Array.isArray(locJson.data)) {
+                rows = locJson.data;
+            } else {
+                throw directMonthlyErr;
+            }
         }
 
         window.chamCongMonthlyData = rows;
@@ -1616,10 +1487,19 @@ function renderMonthlyModalTable() {
         return;
     }
 
-    const filterTeam = document.getElementById('monthlyModalTeamFilter')?.value || 'ALL';
+    const filterSelectEl = document.getElementById('monthlyModalTeamFilter');
+    const filterTeam = filterSelectEl?.value || 'ALL';
     const headers = rawRows[0] || [];
-    const staffRows = rawRows.slice(1, -1); // rows 1 to 16
-    const totalRow = rawRows[rawRows.length - 1]; // row 17 (TỔNG CỘNG)
+    const staffRows = rawRows.slice(1, -1).filter(r => r && r[0]);
+    const totalRow = rawRows[rawRows.length - 1];
+    const hcmCount = staffRows.filter(r => getStaffTeam(r[0], r[1]) === 'HCM').length;
+    const tinhCount = staffRows.length - hcmCount;
+
+    if (filterSelectEl && filterSelectEl.options.length >= 3) {
+        filterSelectEl.options[0].text = `🏢 Tất cả Team (${staffRows.length} NS)`;
+        filterSelectEl.options[1].text = `🏙️ Team HCM (${hcmCount} NS)`;
+        filterSelectEl.options[2].text = `🌄 Team Tỉnh (${tinhCount} NS)`;
+    }
 
     // Filter staff rows
     const visibleStaffRows = staffRows.filter(r => {
@@ -1673,7 +1553,7 @@ function renderMonthlyModalTable() {
     let summaryCells = '';
     if (filterTeam === 'ALL' && totalRow) {
         summaryCells += `<td style="text-align:center; font-weight:800;">∑</td>`;
-        summaryCells += `<td style="text-align:left; font-weight:800; color:#2563eb;">${escapeChamCongHTML(totalRow[0] || 'TỔNG CỘNG')} (16 NS)</td>`;
+        summaryCells += `<td style="text-align:left; font-weight:800; color:#2563eb;">${escapeChamCongHTML(totalRow[0] || 'TỔNG CỘNG')} (${staffRows.length} NS)</td>`;
         summaryCells += `<td style="text-align:center;">-</td>`;
         for (let col = 2; col < headers.length; col++) {
             const val = totalRow[col] !== undefined ? totalRow[col] : '';
@@ -1683,7 +1563,9 @@ function renderMonthlyModalTable() {
         }
     } else {
         // Calculate subtotal for visible team
-        const teamLabel = filterTeam === 'HCM' ? 'TỔNG CỘNG (TEAM HCM - 7 NS)' : 'TỔNG CỘNG (TEAM TỈNH - 9 NS)';
+        const teamLabel = filterTeam === 'HCM'
+            ? `TỔNG CỘNG (TEAM HCM - ${visibleStaffRows.length} NS)`
+            : `TỔNG CỘNG (TEAM TỈNH - ${visibleStaffRows.length} NS)`;
         summaryCells += `<td style="text-align:center; font-weight:800;">∑</td>`;
         summaryCells += `<td style="text-align:left; font-weight:800; color:#2563eb;">${teamLabel}</td>`;
         summaryCells += `<td style="text-align:center;">-</td>`;

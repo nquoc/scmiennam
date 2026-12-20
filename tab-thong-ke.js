@@ -290,24 +290,21 @@ function renderThongKeCharts(activeRows, activeDayCols) {
 }
 
 function prefetchTabsBackground() {
-    const tabsToPrefetch = ['data', 'atcdalam', 'thongke', 'hieusuat', 'kpi']; // leader tab uses cacheData['hieusuat'] directly; ngaycong tu Chi tiet cong MN
+    const tabsToPrefetch = ['data', 'atcdalam', 'thongke', 'hieusuat', 'kpi'];
     tabsToPrefetch.forEach(tabName => {
         if (cacheData[tabName] || getFromSessionCache(tabName)) return;
-        
-        let fetchUrl = API_URL + "?sheet=" + (tabName === 'kpi' ? 'KPI' : tabName);
-        if (tabName === 'thongke') {
-            fetchUrl += "&range=K3:AQ11";
-        } else if (tabName === 'kpi') {
-            fetchUrl += "&range=A21:O37";
-        }
-        
-        fetch(fetchUrl)
-            .then(response => response.json())
-            .then(result => {
-                if (result.status === "success" && Array.isArray(result.data) && result.data.length > 0) {
-                    cacheData[tabName] = result.data;
-                    saveToSessionCache(tabName, result.data);
-                    console.log(`[Prefetch] Đã tải xong dữ liệu tab: ${tabName}`);
+        if (typeof fetchSheetDataDirect !== 'function') return;
+
+        fetchSheetDataDirect(tabName)
+            .then(data => {
+                if (Array.isArray(data) && data.length > 0) {
+                    cacheData[tabName] = data;
+                    saveToSessionCache(tabName, data);
+                    if (tabName === 'data' && window.lastUpdateTimestamp) {
+                        const el = document.getElementById('lastUpdated');
+                        if (el && !el.innerText) el.innerText = '🕒 ' + window.lastUpdateTimestamp;
+                    }
+                    console.log(`[Prefetch] Đã tải xong dữ liệu tab từ Google Sheets API: ${tabName}`);
                 }
             })
             .catch(error => {

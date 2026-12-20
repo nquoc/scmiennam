@@ -77,9 +77,97 @@ function formatNumber(num) {
     return num.toLocaleString('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
+function isSheetFormulaError(val) {
+    if (val === null || val === undefined) return false;
+    return /^#(VALUE!|N\/A|REF!|DIV\/0!|NAME\?|NUM!|NULL!|ERROR!)$/i.test(String(val).trim());
+}
+
+function sanitizeSheetCell(val) {
+    if (val === null || val === undefined) return '';
+    const s = String(val);
+    if (isSheetFormulaError(s)) return '';
+    return s;
+}
+
+function parseSheetDateTime(raw) {
+    if (raw === null || raw === undefined) return null;
+    const s = String(raw).trim();
+    if (!s || isSheetFormulaError(s)) return null;
+
+    // 1. DD/MM/YYYY [HH:mm[:ss]]
+    let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) {
+        const day = Number(m[1]);
+        const month = Number(m[2]);
+        const year = Number(m[3]);
+        const hh = m[4] !== undefined ? String(Number(m[4])).padStart(2, '0') : '00';
+        const mm = m[5] !== undefined ? String(Number(m[5])).padStart(2, '0') : '00';
+        const ss = m[6] !== undefined ? String(Number(m[6])).padStart(2, '0') : '00';
+        const ddStr = String(day).padStart(2, '0');
+        const moStr = String(month).padStart(2, '0');
+        return {
+            year, month, day,
+            hasTime: m[4] !== undefined,
+            isoLocal: `${year}-${moStr}-${ddStr}T${hh}:${mm}:${ss}`,
+            dateISO: `${year}-${moStr}-${ddStr}`,
+            dateVN: `${ddStr}/${moStr}/${year}`,
+            timeStr: m[4] !== undefined ? (m[6] !== undefined ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`) : ''
+        };
+    }
+
+    // 2. YYYY-MM-DD[T| ][HH:mm[:ss]] [AM|PM]
+    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:Z|\s*(AM|PM))?)?/i);
+    if (m) {
+        if (s.includes('T') && s.endsWith('Z')) {
+            const d = new Date(s);
+            if (!isNaN(d.getTime())) {
+                const year = d.getFullYear();
+                const month = d.getMonth() + 1;
+                const day = d.getDate();
+                const hh = String(d.getHours()).padStart(2, '0');
+                const mm = String(d.getMinutes()).padStart(2, '0');
+                const ss = String(d.getSeconds()).padStart(2, '0');
+                const ddStr = String(day).padStart(2, '0');
+                const moStr = String(month).padStart(2, '0');
+                return {
+                    year, month, day,
+                    hasTime: true,
+                    isoLocal: `${year}-${moStr}-${ddStr}T${hh}:${mm}:${ss}`,
+                    dateISO: `${year}-${moStr}-${ddStr}`,
+                    dateVN: `${ddStr}/${moStr}/${year}`,
+                    timeStr: `${hh}:${mm}:${ss}`
+                };
+            }
+        }
+        const year = Number(m[1]);
+        const month = Number(m[2]);
+        const day = Number(m[3]);
+        let hourNum = m[4] !== undefined ? Number(m[4]) : 0;
+        const ampm = m[7] ? m[7].toUpperCase() : '';
+        if (ampm === 'PM' && hourNum < 12) hourNum += 12;
+        if (ampm === 'AM' && hourNum === 12) hourNum = 0;
+        const hh = String(hourNum).padStart(2, '0');
+        const mm = m[5] !== undefined ? String(Number(m[5])).padStart(2, '0') : '00';
+        const ss = m[6] !== undefined ? String(Number(m[6])).padStart(2, '0') : '00';
+        const ddStr = String(day).padStart(2, '0');
+        const moStr = String(month).padStart(2, '0');
+        return {
+            year, month, day,
+            hasTime: m[4] !== undefined,
+            isoLocal: `${year}-${moStr}-${ddStr}T${hh}:${mm}:${ss}`,
+            dateISO: `${year}-${moStr}-${ddStr}`,
+            dateVN: `${ddStr}/${moStr}/${year}`,
+            timeStr: m[4] !== undefined ? (m[6] !== undefined ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`) : ''
+        };
+    }
+
+    return null;
+}
+
 function formatTimeHelper(str) {
     if (!str) return '-';
     let t = String(str).trim();
+    if (!t || isSheetFormulaError(t)) return '-';
     if (t.includes('T') && t.endsWith('Z')) {
         let d = new Date(t);
         if (!isNaN(d)) {
@@ -87,6 +175,12 @@ function formatTimeHelper(str) {
             let mm = String(d.getMinutes()).padStart(2, '0');
             let ss = String(d.getSeconds()).padStart(2, '0');
             return `${hh}:${mm}:${ss}`;
+        }
+    }
+    if (t.includes('T') && t.includes(':')) {
+        const timePart = (t.split('T')[1] || '').split('.')[0];
+        if (timePart) {
+            return timePart.endsWith(':00') ? timePart.slice(0, 5) : timePart;
         }
     }
     if (t.includes(' ') && t.includes(':')) {

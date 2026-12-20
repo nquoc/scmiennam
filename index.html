@@ -13,11 +13,14 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link rel="stylesheet" href="style.css?v=20261115_01">
+    <link rel="stylesheet" href="style.css?v=20261208_06">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         if (localStorage.getItem('theme') === 'dark') {
             document.documentElement.classList.add('dark-theme');
+        }
+        if (localStorage.getItem('sidebarCollapsed') === '1') {
+            document.documentElement.classList.add('sidebar-collapsed');
         }
     </script>
 
@@ -81,31 +84,56 @@
 </head>
 <body>
 
-    <div class="container">
-        <div class="header-container">
-            <h2>CHECK VAR NS COACHER QUỐC</h2>
-            <div class="header-actions">
-                <button id="refreshBtn" class="refresh-btn" onclick="forceRefreshData()" title="Tải lại dữ liệu mới nhất từ Google Sheets">
-                    <span class="refresh-icon">🔄</span>
-                </button>
-                <button id="themeToggle" class="theme-toggle-btn" onclick="toggleTheme()" title="Đổi giao diện Sáng/Tối">
-                    <span class="theme-icon">🌙</span>
-                </button>
-            </div>
-        </div>
-        
-        <div class="tabs">
-            <button class="tab-btn active" id="tab-pivotdalam" onclick="switchTab('pivotdalam')">🧮 Pivot Data Đã làm</button>
-            <button class="tab-btn" id="tab-data" onclick="switchTab('data')">📊 DATA TREO</button>
-            <button class="tab-btn" id="tab-atcdalam" onclick="switchTab('atcdalam')">⚠️ Lỗi Ghi Nhận ATC</button>
-            <button class="tab-btn" id="tab-thongke" onclick="switchTab('thongke')">📅 Data Đổ Theo Ngày</button>
-            <button class="tab-btn" id="tab-kpi" onclick="switchTab('kpi')">📈 Báo cáo KPI</button>
-            <button class="tab-btn" id="tab-leader" onclick="switchTab('leader')">🏆 Deep Analyze</button>
-            <button class="tab-btn" id="tab-baocao" onclick="switchTab('baocao')">🧾 Báo cáo tuần</button>
-            <button class="tab-btn" id="tab-chamcong" onclick="switchTab('chamcong')">📝 Chấm Công SC</button>
-        </div>
+    <div class="app-shell">
+        <div id="sidebarBackdrop" class="sidebar-backdrop hidden" onclick="closeMobileSidebar()"></div>
 
-        <div id="lastUpdated" style="text-align: center; color: #16a34a; font-weight: 600; margin-top: -10px; margin-bottom: 20px; font-size: 14px;"></div>
+        <aside id="appSidebar" class="app-sidebar" aria-label="Thanh điều hướng chính">
+            <div class="sidebar-header">
+                <div class="sidebar-brand">
+                    <span class="sidebar-logo" aria-hidden="true">📊</span>
+                    <div class="sidebar-brand-text">
+                        <div class="sidebar-title">CHECK VAR NS</div>
+                        <div class="sidebar-subtitle">Coacher Quốc</div>
+                    </div>
+                </div>
+                <button type="button" id="sidebarCollapseBtn" class="sidebar-collapse-btn" onclick="toggleSidebarCollapse()" title="Thu gọn / Mở rộng menu">◀</button>
+            </div>
+
+            <nav class="tabs">
+                <div class="sidebar-group-label">Vận hành &amp; Năng suất</div>
+                <button class="tab-btn active" id="tab-pivotdalam" onclick="switchTab('pivotdalam')" title="Pivot Data Đã làm"><span class="tab-icon">🧮</span><span class="tab-label">Pivot Data Đã làm</span></button>
+                <button class="tab-btn" id="tab-data" onclick="switchTab('data')" title="DATA TREO"><span class="tab-icon">📊</span><span class="tab-label">DATA TREO</span></button>
+                <button class="tab-btn" id="tab-atcdalam" onclick="switchTab('atcdalam')" title="Lỗi Ghi Nhận ATC"><span class="tab-icon">⚠️</span><span class="tab-label">Lỗi Ghi Nhận ATC</span></button>
+                <button class="tab-btn" id="tab-thongke" onclick="switchTab('thongke')" title="Data Đổ Theo Ngày"><span class="tab-icon">📅</span><span class="tab-label">Data Đổ Theo Ngày</span></button>
+
+                <div class="sidebar-group-label">Phân tích &amp; Báo cáo</div>
+                <button class="tab-btn" id="tab-kpi" onclick="switchTab('kpi')" title="Báo cáo KPI"><span class="tab-icon">📈</span><span class="tab-label">Báo cáo KPI</span></button>
+                <button class="tab-btn" id="tab-leader" onclick="switchTab('leader')" title="Deep Analyze"><span class="tab-icon">🏆</span><span class="tab-label">Deep Analyze</span></button>
+                <button class="tab-btn" id="tab-baocao" onclick="switchTab('baocao')" title="Báo cáo tuần"><span class="tab-icon">🧾</span><span class="tab-label">Báo cáo tuần</span></button>
+
+                <div class="sidebar-group-label">Nhân sự</div>
+                <button class="tab-btn" id="tab-chamcong" onclick="switchTab('chamcong')" title="Chấm Công SC"><span class="tab-icon">📝</span><span class="tab-label">Chấm Công SC</span></button>
+            </nav>
+        </aside>
+
+        <div class="app-main-col">
+            <div class="container">
+                <div class="header-container">
+                    <div class="header-left-group">
+                        <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" onclick="openMobileSidebar()" title="Mở menu">☰</button>
+                        <h2>CHECK VAR NS COACHER QUỐC</h2>
+                    </div>
+                    <div class="header-actions">
+                        <button id="refreshBtn" class="refresh-btn" onclick="forceRefreshData()" title="Tải lại dữ liệu mới nhất từ Google Sheets">
+                            <span class="refresh-icon">🔄</span>
+                        </button>
+                        <button id="themeToggle" class="theme-toggle-btn" onclick="toggleTheme()" title="Đổi giao diện Sáng/Tối">
+                            <span class="theme-icon">🌙</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="lastUpdated" style="text-align: center; color: #16a34a; font-weight: 600; margin-top: -6px; margin-bottom: 18px; font-size: 13.5px;"></div>
         
         <div class="search-section">
             <input type="text" id="searchInput" placeholder="🔍 Nhập từ khóa để tìm kiếm...">
@@ -247,47 +275,7 @@
             </div>
         </div>
 
-        <!-- AI Analysis Container for Pending/Overdue Cases -->
-        <div class="ai-analysis-container hidden" id="aiAnalysisTreoContainer">
-            <div class="ai-analysis-header">
-                <div class="ai-analysis-title">
-                    <span>🧠 AI Phân Tích Dữ Liệu Treo</span>
-                </div>
-                <div class="ai-analysis-actions">
-                    <span class="ai-analysis-time" id="aiAnalysisTreoTime">Chưa phân tích</span>
-                    <button class="btn-ai-reload" style="background-color: #ef4444; margin-right: 5px;" onclick="clearAITreoAnalysis()">
-                        <span>🗑️ Xóa phân tích</span>
-                    </button>
-                    <button class="btn-ai-reload" onclick="runAITreoAnalysis(true)">
-                        <span>🔄 Tải lại AI</span>
-                    </button>
-                </div>
-            </div>
-            <div class="ai-analysis-body" id="aiAnalysisTreoBody">
-                <!-- Content populated dynamically -->
-            </div>
-        </div>
-
-        <!-- AI Analysis Container for KPI -->
-        <div class="ai-analysis-container hidden" id="aiAnalysisKPIContainer">
-            <div class="ai-analysis-header">
-                <div class="ai-analysis-title">
-                    <span>🧠 AI Phân Tích KPI SC</span>
-                </div>
-                <div class="ai-analysis-actions">
-                    <span class="ai-analysis-time" id="aiAnalysisKPITime">Chưa phân tích</span>
-                    <button class="btn-ai-reload" style="background-color: #ef4444; margin-right: 5px;" onclick="clearAIKPIAnalysis()">
-                        <span>🗑️ Xóa phân tích</span>
-                    </button>
-                    <button class="btn-ai-reload" onclick="runAIKPIAnalysis(true)">
-                        <span>🔄 Phân tích AI / Tải lại</span>
-                    </button>
-                </div>
-            </div>
-            <div class="ai-analysis-body" id="aiAnalysisKPIBody">
-                <!-- Content populated dynamically -->
-            </div>
-        </div>
+        <!-- AI Analysis Container placeholder removed -->
 
         <div class="dashboard-section hidden" id="dashboardATC">
             <div class="stat-card">
@@ -372,7 +360,7 @@
             <div class="pivot-result-wrapper" style="margin-bottom: 30px;">
                 <h3 style="color:#1e293b; font-size:16px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span>📊 Bảng tổng hợp hiệu suất nhân sự theo Ngày công</span>
-                    <span style="font-size:11.5px; font-weight:600; color:#059669; background:rgba(16,185,129,0.1); padding:3px 10px; border-radius:999px; border:1px solid rgba(16,185,129,0.25);">📅 Tính từ ngày 01 (đã trừ công 26-31 tháng trước)</span>
+                    <span id="pivotDaLamPeriodBadge" style="font-size:11.5px; font-weight:600; color:#059669; background:rgba(16,185,129,0.1); padding:3px 10px; border-radius:999px; border:1px solid rgba(16,185,129,0.25);">📅 Tính từ ngày 01 (đã trừ công 26-31 tháng trước)</span>
                 </h3>
                 <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 8px;">
                     <table id="summaryPerformanceTable" class="pivot-table">
@@ -397,40 +385,10 @@
                 </div>
             </div>
 
-            <!-- AI Analysis Container for Pivot Data Da Lam -->
-            <div class="ai-analysis-container hidden" id="aiAnalysisPivotDaLamContainer">
-                <div class="ai-analysis-header">
-                    <div class="ai-analysis-title">
-                        <span id="aiAnalysisPivotDaLamTitleText">🧠 AI Phân Tích Hiệu Suất & Bất Thường</span>
-                    </div>
-                    <div class="ai-analysis-actions">
-                        <span class="ai-analysis-time" id="aiAnalysisPivotDaLamTime">Chưa phân tích</span>
-                        <button class="btn-ai-reload" id="btnSaveAIAnomalyDaLam" style="background: #10b981; display: none;" onclick="saveAIAnomalyReportDaLam()">
-                            <span>💾 Lưu vào Sheets</span>
-                        </button>
-                        <button class="btn-ai-reload" id="btnClearAIPivotDaLam" style="background-color: #ef4444; margin-right: 5px;" onclick="clearAIPivotDaLamAnalysis()">
-                            <span>🗑️ Xóa phân tích</span>
-                        </button>
-                        <button class="btn-ai-reload" id="btnReloadAIPivotDaLam" onclick="runAIPivotDaLamAnalysis(true)">
-                            <span>🔄 Phân tích AI / Tải lại</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="ai-analysis-body" id="aiAnalysisPivotDaLamBody">
-                    <!-- Content populated dynamically -->
-                </div>
-            </div>
-
             <!-- Pivot Workspace Section for Pivot Da Lam -->
             <div style="text-align: center; margin-top: 25px; margin-bottom: 15px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
                 <button id="btnTogglePivotDaLamWorkspace" class="toggle-workspace-btn" onclick="togglePivotDaLamWorkspace()">
                     ⚙️ Tùy biến Pivot Table (Ẩn)
-                </button>
-                <button id="btnAIAnomalyAnalysis" class="ai-anomaly-btn" onclick="runAIPivotDaLamAnalysis(true)">
-                    🧠 AI Quét Bất thường
-                </button>
-                <button id="btnAIPerformanceReport" class="ai-perf-btn" onclick="runAIPerformanceReport(true)">
-                    📊 AI Báo cáo Hiệu suất Họp
                 </button>
             </div>
             <div class="pivot-container" id="pivotDaLamWorkspaceBuilder" style="margin-top: 20px;">
@@ -579,71 +537,6 @@
         </div>
     </div>
 
-    <!-- AI Anomaly Report Modal -->
-    <div id="aiAnomalyModal" class="modal-overlay">
-        <div class="modal-content" style="max-width: 700px; width: 90%;">
-            <span class="modal-close" onclick="closeAIAnomalyModal()">&times;</span>
-            <h3 style="margin-top: 0; color: #8b5cf6; border-bottom: 2px solid #8b5cf6; padding-bottom: 10px; font-size: 18px; display: flex; align-items: center; gap: 8px;">
-                <span>🧠 AI Phân Tích Bất Thường Nhân Sự</span>
-            </h3>
-            <div id="aiAnomalyModalBody" style="margin-top: 15px; max-height: 65vh; overflow-y: auto; padding-right: 5px; font-size: 14px; line-height: 1.6; color: #1e293b;">
-                <!-- Content or loading spinner populated by JS -->
-            </div>
-            <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #e2e8f0; padding-top: 15px;">
-                <button id="btnSaveAIAnomaly" style="display: none; padding: 10px 18px; background: #10b981; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: opacity 0.2s;" onclick="saveAIAnomalyReport()">💾 Lưu vào Sheets</button>
-                <button style="padding: 10px 18px; background: #64748b; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="closeAIAnomalyModal()">Đóng</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- AI Chatbot Floating Widget -->
-    <div id="aiChatWidget" class="ai-chat-widget">
-        <button id="aiChatToggle" class="ai-chat-toggle" onclick="toggleAIChat()" title="Hỏi trợ lý AI">
-            <span class="ai-icon">✦</span>
-        </button>
-        <div id="aiChatContainer" class="ai-chat-container hidden">
-            <div class="ai-chat-header">
-                <div class="ai-chat-title-wrapper">
-                    <span class="ai-chat-spark">✦</span>
-                    <div class="ai-chat-title-info">
-                        <span class="ai-chat-title">Trợ lý AI Quốc</span>
-                        <span class="ai-chat-status">Hệ thống AI • Trực tuyến</span>
-                    </div>
-                </div>
-                <div class="ai-chat-header-actions">
-                    <button class="ai-chat-clear-btn" onclick="clearAIChat()" title="Xóa chat cũ, bắt đầu chat mới">🗑️</button>
-                    <button class="ai-chat-close" onclick="toggleAIChat()">&times;</button>
-                </div>
-            </div>
-            <div id="aiChatMessages" class="ai-chat-messages">
-                <div class="ai-message bot">
-                    <div class="ai-message-content">
-                        Xin chào anh Quốc! Em là trợ lý AI thông minh. Em đã đọc toàn bộ dữ liệu hiện tại của anh (Tra cứu Retailer, Lỗi ATC và hiệu suất Ngày công). Anh có câu hỏi gì cần em giải đáp về số liệu không ạ?
-                    </div>
-                    <div class="ai-message-time">Vừa xong</div>
-                </div>
-            </div>
-            <div id="aiChatTyping" class="ai-chat-typing hidden">
-                <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-            </div>
-            <div class="ai-chat-input-area">
-                <input type="text" id="aiChatInput" placeholder="Hỏi AI về số liệu..." onkeypress="handleAIChatKeypress(event)">
-                <button id="aiChatSend" onclick="sendAIChatMessage()">➔</button>
-            </div>
-        </div>
-    </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="utils.js?v=20261111_02"></script>
-    <script src="core.js?v=20261118_01"></script>
-    <script src="tab-tra-cuu.js?v=20261111_02"></script>
-    <script src="tab-pivot-treo.js?v=20261111_02"></script>
-    <script src="tab-pivot-da-lam.js?v=20261111_02"></script>
-    <script src="tab-thong-ke.js?v=20261118_01"></script>
-    <script src="tab-ai.js?v=20261111_02"></script>
-    <script src="tab-leader.js?v=20261111_02"></script>
-    <script src="tab-bao-cao.js?v=20261118_01"></script>
-    <script src="tab-cham-cong.js?v=20261115_01"></script>
     <!-- ============ LEADER TAB ============ -->
     <div id="leaderTabContent" class="tab-content hidden">
         <div class="ldr-header-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px; background:var(--card-bg, #1e293b); padding:14px 20px; border-radius:12px; border:1px solid var(--border-color, #334155);">
@@ -1071,7 +964,8 @@
             </div>
             <div id="chamCongTableContainer" class="cc-data-container"></div>
         </div>
-    </div>
+        </div><!-- /.app-main-col -->
+    </div><!-- /.app-shell -->
 
     <!-- Modal Tổng Hợp Thông Tin Chấm Công Trong Tháng (B502:O519) -->
     <div id="chamCongMonthlyModal" class="cc-modal hidden" onclick="if(event.target === this) closeMonthlyChamCongModal()">
@@ -1083,10 +977,10 @@
                     </div>
                     <div>
                         <h3 style="margin:0; font-size:15.5px; font-weight:800; color:inherit;">
-                            Bảng Tổng Hợp Thông Tin Chấm Công Trong Tháng
+                            Bảng Tổng Hợp Thông Tin Chấm Công Chu Kỳ Lương (26 → 25)
                         </h3>
                         <div style="font-size:11.5px; color:#64748b; margin-top:2px;">
-                            Dữ liệu thực tế từ Sheet: <b>Chi tiết công MN (Tỉnh &amp; HCM)</b> (B502:O519)
+                            Dữ liệu thực tế từ Sheet: <b>Chi tiết công MN (Tỉnh &amp; HCM)</b> · Chu kỳ lương 26 tháng trước → 25 tháng này
                         </div>
                     </div>
                 </div>
@@ -1094,9 +988,9 @@
                     <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:inherit;">
                         <span>Lọc Team:</span>
                         <select id="monthlyModalTeamFilter" onchange="renderMonthlyModalTable()" class="ldr-select" style="padding:4px 10px; font-size:12px; height:32px; border-radius:7px;">
-                            <option value="ALL">🏢 Tất cả Team (16 NS)</option>
+                            <option value="ALL">🏢 Tất cả Team (17 NS)</option>
                             <option value="HCM">🏙️ Team HCM (7 NS)</option>
-                            <option value="TINH">🌄 Team Tỉnh (9 NS)</option>
+                            <option value="TINH">🌄 Team Tỉnh (10 NS)</option>
                         </select>
                     </label>
                     <button type="button" class="cc-btn cc-btn-secondary" onclick="fetchMonthlyChamCongData(true)" style="height:32px; padding:0 12px; font-size:12px; border-radius:7px;" title="Tải lại từ Google Sheets">🔄 Tải lại</button>
@@ -1111,5 +1005,15 @@
         </div>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="utils.js?v=20261208_02"></script>
+    <script src="core.js?v=20261208_08"></script>
+    <script src="tab-tra-cuu.js?v=20261208_03"></script>
+    <script src="tab-pivot-treo.js?v=20261208_03"></script>
+    <script src="tab-pivot-da-lam.js?v=20261208_08"></script>
+    <script src="tab-thong-ke.js?v=20261208_02"></script>
+    <script src="tab-leader.js?v=20261208_02"></script>
+    <script src="tab-bao-cao.js?v=20261208_02"></script>
+    <script src="tab-cham-cong.js?v=20261208_05"></script>
 </body>
 </html>

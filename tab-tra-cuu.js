@@ -443,7 +443,7 @@ function renderTable(data) {
         window.displayedData.push(row);
         trBody += `<tr class="${rowClass}" onclick="openModal(${index})">`;
         headers.forEach(header => { 
-            let cellVal = row[header] || '-';
+            let cellVal = (row[header] !== undefined && row[header] !== null && row[header] !== '') ? row[header] : '-';
             if (currentTab === 'kpi') {
                 if (header === 'Tên SC') {
                     let parts = String(cellVal).split(" - ");
@@ -673,136 +673,6 @@ function fallbackCopyText(text) {
         alert("Không thể tự động copy. Vui lòng thử lại!");
     }
     document.body.removeChild(textArea);
-}
-
-if (typeof formatMarkdownToHTML !== 'function') {
-    window.formatMarkdownToHTML = function(text) {
-        if (!text) return "";
-        let clean = String(text)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;");
-        clean = clean.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        clean = clean.replace(/\*(.*?)\*/g, '<em>$1</em>');
-        clean = clean.replace(/\n/g, '<br>');
-        return clean;
-    };
-}
-
-async function runAIKPIAnalysis(forceRefresh = false) {
-    const container = document.getElementById('aiAnalysisKPIBody');
-    const wrapper = document.getElementById('aiAnalysisKPIContainer');
-    const timeEl = document.getElementById('aiAnalysisKPITime');
-    if (!container) return;
-
-    const cachedText = localStorage.getItem('ai_kpi_analysis_text');
-    const cachedTime = localStorage.getItem('ai_kpi_analysis_time');
-    
-    if (wrapper) wrapper.classList.remove('hidden');
-
-    if (!forceRefresh && (!cachedText || !cachedTime)) {
-        container.innerHTML = `<div style="color: #64748b; font-style: italic; padding: 15px; text-align: center;">Chưa có phân tích KPI. Vui lòng bấm "Phân tích AI / Tải lại" ở phía trên để bắt đầu phân tích.</div>`;
-        if (timeEl) timeEl.innerText = `Chưa phân tích`;
-        return;
-    }
-
-    if (!forceRefresh && cachedText && cachedTime) {
-        container.innerHTML = formatMarkdownToHTML(cachedText);
-        if (timeEl) timeEl.innerText = `Cập nhật lúc: ${cachedTime}`;
-        return;
-    }
-
-    container.innerHTML = `<div class="ai-loading">⏳ AI đang đọc bảng điểm KPI và phân tích, anh chờ xíu nhé...</div>`;
-    
-    try {
-        if (!allData || allData.length === 0) {
-            container.innerHTML = `<div style="color: #64748b; font-style: italic;">Không có dữ liệu KPI để phân tích.</div>`;
-            return;
-        }
-
-        // Format data to pass to Gemini
-        const kpiRows = allData.map(row => {
-            let name = row['Tên SC'] || '-';
-            let parts = String(name).split(" - ");
-            if (parts.length >= 2) name = parts[1];
-            
-            let lvl = String(row['Level'] || '-').replace(/level\s*/i, '').trim();
-            
-            let pImpact = getPercentFloat(row['% impact'], '% impact');
-            let pKPIActive = getPercentFloat(row['% KPI active'], '% KPI active');
-            let pDiemTong = getPercentFloat(row['% Điểm tổng'], '% Điểm tổng');
-            let pDiemAddon = getPercentFloat(row['% Điểm addon'], '% Điểm addon');
-            let pKPITong = getPercentFloat(row['KPI Tổng'], 'KPI Tổng');
-
-            return {
-                name: name,
-                level: `Level ${lvl}`,
-                daLam: row['Đã làm'] || 0,
-                actImpact: row['Act impact'] || 0,
-                pctImpact: pImpact !== null ? pImpact.toFixed(2) + '%' : '-',
-                kpiActive: row['KPI active'] || 0,
-                active: row['active'] || 0,
-                pctKPIActive: pKPIActive !== null ? pKPIActive.toFixed(2) + '%' : '-',
-                kpiTong: row['KPI tổng'] || 0,
-                tongDiem: row['Tổng điểm'] || 0,
-                pctDiemTong: pDiemTong !== null ? pDiemTong.toFixed(2) + '%' : '-',
-                kpiAddon: row['KPI addon'] || 0,
-                diemAddon: row['Điểm addon'] || 0,
-                pctDiemAddon: pDiemAddon !== null ? pDiemAddon.toFixed(2) + '%' : '-',
-                kpiTongOverall: pKPITong !== null ? pKPITong.toFixed(2) + '%' : '-'
-            };
-        });
-
-        // Stringify rows for prompt
-        const rowsText = kpiRows.map(r => 
-            `- SC: ${r.name} (${r.level}) | Đã làm: ${r.daLam} | Act impact: ${r.actImpact} | Tỉ lệ impact: ${r.pctImpact} | KPI active: ${r.kpiActive} | active: ${r.active} | Tỉ lệ active: ${r.pctKPIActive} | Tổng điểm: ${r.tongDiem}/${r.kpiTong} (${r.pctDiemTong}) | Điểm addon: ${r.diemAddon}/${r.kpiAddon} (${r.pctDiemAddon}) | KPI Tổng: ${r.kpiTongOverall}`
-        ).join('\n');
-
-        const today = new Date();
-        const todayStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
-
-        const prompt = `Hãy đóng vai trò là một chuyên gia phân tích hiệu suất nhân sự Customer Success (SC) thông minh. Dưới đây là bảng điểm KPI của đội ngũ SC gửi tới anh Quốc (dữ liệu tính tới ngày hiện tại là ${todayStr}):
-
-DANH SÁCH KPI SC:
-${rowsText}
-
-Nhiệm vụ của bạn là viết một bản phân tích hiệu suất cơ bản, đi thẳng vào vấn đề theo các đề mục sau:
-- 📅 Thời điểm báo cáo: Nhấn mạnh rõ ràng báo cáo này tính tới ngày hiện tại là ngày ${todayStr}.
-- 🎯 Đạt KPI Active: Liệt kê các nhân sự đạt hoặc vượt mục tiêu KPI active (tỉ lệ active >= 100% hoặc đạt kết quả tốt nhất).
-- 🧩 Đạt KPI Addon: Liệt kê các nhân sự đạt hoặc vượt điểm addon (tỉ lệ addon >= 100% hoặc đạt kết quả tốt nhất).
-- 🏆 Đạt KPI Tổng: Liệt kê các nhân sự có điểm KPI Tổng cao nhất (đạt mục tiêu chung xuất sắc).
-- 🚨 Cảnh báo hiệu suất kém: Chỉ liệt kê ĐÚNG 2 nhân sự có hiệu suất kém nhất trong danh sách kèm theo chẩn đoán lý do ngắn gọn vì sao kém (ví dụ: do thiếu ca đi Đã làm, tỉ lệ active thấp, hay hụt điểm addon).
-
-Yêu cầu định dạng:
-- Báo cáo viết cực kỳ ngắn gọn, súc tích bằng tiếng Việt tự nhiên và thân thiện với anh Quốc.
-- Sử dụng các bullet points rõ ràng và icon phù hợp.`;
-
-        if (typeof callGeminiAPI !== 'function') {
-            throw new Error("Không tìm thấy hàm gọi Gemini API (callGeminiAPI)");
-        }
-
-        const history = [{ role: 'user', text: prompt }];
-        const responseText = await callGeminiAPI(history, "Bạn là chuyên gia phân tích hiệu suất KPI SC của anh Quốc.");
-        
-        const now = new Date();
-        const timeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-        
-        localStorage.setItem('ai_kpi_analysis_text', responseText);
-        localStorage.setItem('ai_kpi_analysis_time', timeStr);
-        
-        container.innerHTML = formatMarkdownToHTML(responseText);
-        if (timeEl) timeEl.innerText = `Cập nhật lúc: ${timeStr}`;
-    } catch (error) {
-        console.error("AI KPI Analysis Error:", error);
-        container.innerHTML = `<div style="color: #ef4444; font-weight: bold; padding: 15px;">❌ Lỗi phân tích AI: ${error.message}</div>`;
-    }
-}
-
-function clearAIKPIAnalysis() {
-    localStorage.removeItem('ai_kpi_analysis_text');
-    localStorage.removeItem('ai_kpi_analysis_time');
-    const wrapper = document.getElementById('aiAnalysisKPIContainer');
-    if (wrapper) wrapper.classList.add('hidden');
 }
 
 function populateLevelKPIFilter(data) {

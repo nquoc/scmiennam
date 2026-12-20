@@ -2,21 +2,17 @@
 
 function fetchPivotData() {
     document.getElementById('loading').style.display = 'block';
-    document.getElementById('loading').innerText = "⏳ Đang tải Dữ liệu Retailer để phân tích Pivot Data Treo (Có thể mất vài giây)...";
-    
-    fetch(API_URL + "?sheet=data")
-        .then(response => response.json())
-        .then(result => {
-            if(result.status === "success") {
-                cacheData['data'] = result.data;
-                saveToSessionCache('data', result.data);
-                document.getElementById('loading').style.display = 'none';
-                initPivotWorkspace(result.data);
-            } else {
-                document.getElementById('loading').innerText = "❌ Lỗi: " + result.message;
-            }
+    document.getElementById('loading').innerText = "⏳ Đang đọc Dữ liệu Retailer trực tiếp từ Google Sheets...";
+
+    fetchSheetDataDirect('data')
+        .then(data => {
+            cacheData['data'] = data;
+            saveToSessionCache('data', data);
+            document.getElementById('loading').style.display = 'none';
+            initPivotWorkspace(data);
         })
         .catch(error => {
+            console.error("fetchPivotData error:", error);
             document.getElementById('loading').innerText = "❌ Không thể kết nối tới Google Sheets!";
         });
 }
@@ -481,166 +477,4 @@ function togglePivotWorkspace() {
         if (typeof renderPivotFields === 'function') renderPivotFields();
         if (typeof calculatePivot === 'function') calculatePivot();
     }
-}
-
-function getTreoStatsSummary() {
-    const data = cacheData['data'] || [];
-    if (data.length === 0) return null;
-
-    let pendingByProv = {};
-    let pendingByStaff = {};
-    let overdueDetails = [];
-    
-    data.forEach(row => {
-        let prov = row['Tỉnh/Thành phố'] || 'Không rõ';
-        let staff = row['Người xử lý'] || 'Chưa nhận';
-        let sla = Number(row['SLA']);
-        let id = row['Retailer ID'] || 'Không rõ';
-        
-        pendingByProv[prov] = (pendingByProv[prov] || 0) + 1;
-        pendingByStaff[staff] = (pendingByStaff[staff] || 0) + 1;
-        
-        if (!isNaN(sla) && sla >= 9) {
-            overdueDetails.push({
-                prov: prov,
-                staff: staff,
-                id: id,
-                sla: sla
-            });
-        }
-    });
-
-    let sortedProv = Object.entries(pendingByProv).sort((a, b) => b[1] - a[1]);
-    let sortedStaff = Object.entries(pendingByStaff).sort((a, b) => b[1] - a[1]);
-
-    return {
-        total: data.length,
-        provinces: sortedProv,
-        staff: sortedStaff,
-        overdue: overdueDetails
-    };
-}
-
-async function runAITreoAnalysis(forceRefresh = false) {
-    const container = document.getElementById('aiAnalysisTreoBody');
-    const wrapper = document.getElementById('aiAnalysisTreoContainer');
-    const timeEl = document.getElementById('aiAnalysisTreoTime');
-    if (!container) return;
-
-    const cachedText = localStorage.getItem('ai_treo_analysis_text');
-    const cachedTime = localStorage.getItem('ai_treo_analysis_time');
-    
-    if (wrapper) wrapper.classList.remove('hidden');
-
-    if (!forceRefresh && (!cachedText || !cachedTime)) {
-        container.innerHTML = `<div style="color: #64748b; font-style: italic; padding: 15px; text-align: center;">Chưa có phân tích dữ liệu treo. Vui lòng bấm "Tải lại AI" ở phía trên để bắt đầu.</div>`;
-        if (timeEl) timeEl.innerText = `Chưa phân tích`;
-        return;
-    }
-
-    if (!forceRefresh && cachedText && cachedTime) {
-        container.innerHTML = formatMarkdownToHTML(cachedText);
-        if (timeEl) timeEl.innerText = `Cập nhật lúc: ${cachedTime}`;
-        return;
-    }
-
-    container.innerHTML = `<div class="ai-loading">⏳ AI đang phân tích dữ liệu treo, anh chờ xíu nhé...</div>`;
-    
-    try {
-        const stats = getTreoStatsSummary();
-        if (!stats) {
-            container.innerHTML = `<div style="color: #64748b; font-style: italic;">Không có dữ liệu treo để phân tích.</div>`;
-            return;
-        }
-
-        // Filter staff to exclude "Chăm sóc khách hàng" and "Hỗ trợ trực tiếp"
-        const filteredStaff = stats.staff.filter(s => {
-            const nameLower = s[0].toLowerCase();
-            return !nameLower.includes("chăm sóc khách hàng") && !nameLower.includes("hỗ trợ trực tiếp");
-        });
-
-        // Find provinces with 7 or fewer pending cases
-        const lowDataProvinces = stats.provinces.filter(p => p[1] <= 7);
-
-        const prompt = `Hãy đóng vai trò là một chuyên viên phân tích vận hành CRM thông minh. Phân tích dữ liệu đang treo (Pending) dưới đây để đưa ra báo cáo ngắn gọn, sắc bén gửi anh Quốc.
-
-TỔNG SỐ CA ĐANG TREO: ${stats.total} ca.
-
-1. Treo theo Tỉnh/Thành phố (Tỉnh nào treo nhiều):
-${stats.provinces.slice(0, 8).map(p => `- ${p[0]}: ${p[1]} ca treo`).join('\n')}
-
-2. Tỉnh/Thành phố gần hết dữ liệu (Treo ít từ 7 ca trở xuống):
-${lowDataProvinces.length > 0 ? lowDataProvinces.map(p => `- ${p[0]}: ${p[1]} ca`).join('\n') : "Không có tỉnh nào dưới 7 ca"}
-
-3. Treo theo Nhân sự phụ trách (Đã lọc bỏ các nhân sự có chứa "Chăm sóc khách hàng" hoặc "Hỗ trợ trực tiếp"):
-${filteredStaff.slice(0, 8).map(s => `- ${s[0]}: ${s[1]} ca`).join('\n')}
-
-4. Chi tiết trễ SLA (SLA >= 9 ngày):
-Tổng số ca trễ SLA >= 9 ngày: ${stats.overdue.length} ca.
-Danh sách chi tiết ca trễ SLA:
-${stats.overdue.map(o => `- Retailer ID: ${o.id} | Tỉnh: ${o.prov} | Nhân sự: ${o.staff} | SLA: ${o.sla} ngày`).join('\n')}
-
-Nhiệm vụ của bạn là viết một bản phân tích cực kỳ ngắn gọn, súc tích, đi thẳng vào vấn đề theo các đề mục sau:
-- 🗺️ Tỉnh/Thành treo nhiều & Gần hết data: Chỉ rõ tỉnh nào đang tồn đọng nhiều nhất (số ca, tỉ lệ). Đồng thời, liệt kê rõ các tỉnh thành đang **gần hết data (tức là có từ 7 ca treo trở xuống)** để cảnh báo sắp hết dữ liệu.
-- 👨‍💼 Top 3 nhân sự giữ nhiều data nhất: Chỉ rõ và liệt kê tên danh sách **3 nhân sự đang giữ nhiều ca treo nhất** (lưu ý: lấy theo danh sách nhân sự đã lọc bỏ các tên chứa "Chăm sóc khách hàng" và "Hỗ trợ trực tiếp" ở trên).
-- 🚨 Trễ SLA (>= 9 ngày): Nhận xét về các ca trễ hạn nghiêm trọng, liệt kê rõ các Retailer ID bị trễ cùng với nhân sự phụ trách và tỉnh thành tương ứng.
-- 💡 Khuyến nghị hành động: Đề xuất giải pháp nhanh chóng để giải phóng số lượng ca treo này.
-
-Yêu cầu định dạng:
-- Báo cáo viết bằng tiếng Việt tự nhiên, chuyên nghiệp và thân thiện với anh Quốc.
-- Định dạng rõ ràng, dùng bullet points, in đậm các thông tin quan trọng.
-- Trình bày trực quan, sử dụng icon phù hợp.`;
-
-        if (typeof callGeminiAPI !== 'function') {
-            throw new Error("Không tìm thấy hàm gọi Gemini API (callGeminiAPI)");
-        }
-
-        const history = [{ role: 'user', text: prompt }];
-        const responseText = await callGeminiAPI(history, "Bạn là chuyên gia phân tích vận hành CRM của anh Quốc.");
-        
-        const now = new Date();
-        const timeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-        
-        localStorage.setItem('ai_treo_analysis_text', responseText);
-        localStorage.setItem('ai_treo_analysis_time', timeStr);
-        
-        container.innerHTML = formatMarkdownToHTML(responseText);
-        if (timeEl) timeEl.innerText = `Cập nhật lúc: ${timeStr}`;
-    } catch (error) {
-        console.error("AI Treo Analysis Error:", error);
-        container.innerHTML = `<div style="color: #ef4444; font-weight: bold; padding: 15px;">❌ Lỗi phân tích AI: ${error.message}</div>`;
-    }
-}
-
-function formatMarkdownToHTML(text) {
-    if (!text) return "";
-    
-    let clean = String(text)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-    
-    clean = clean.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    clean = clean.replace(/\*(.*?)\*/g, '<em>$1</em>');
-    clean = clean.replace(/`([^`]+)`/g, '<code>$1</code>');
-    
-    clean = clean.split('\n').map(line => {
-        let trimmed = line.trim();
-        if (trimmed.startsWith('- ')) {
-            return '• ' + line.substring(line.indexOf('- ') + 2);
-        } else if (trimmed.startsWith('* ')) {
-            return '• ' + line.substring(line.indexOf('* ') + 2);
-        }
-        return line;
-    }).join('\n');
-    
-    clean = clean.replace(/\n/g, '<br>');
-    return clean;
-}
-
-function clearAITreoAnalysis() {
-    localStorage.removeItem('ai_treo_analysis_text');
-    localStorage.removeItem('ai_treo_analysis_time');
-    const wrapper = document.getElementById('aiAnalysisTreoContainer');
-    if (wrapper) wrapper.classList.add('hidden');
 }

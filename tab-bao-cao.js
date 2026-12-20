@@ -123,10 +123,12 @@ function wrParseDate(value, referenceDate = new Date()) {
 }
 
 function wrRowDate(row, reportEndDate) {
-    // Ưu tiên trường NGÀY trước trường GIỜ.
-    // Dữ liệu hieusuat thường có cả "Ngày checkin" (vd: 13/08/2026) và
-    // "Thời gian checkin" (vd: 14:32:10). Nếu lấy giờ trước thì parse date thất bại
-    // và toàn bộ hiệu suất bị lọc về 0 ATC/ngày.
+    // Nếu Thời gian checkin có đầy đủ ngày/tháng/năm (YYYY-MM-DD hoặc DD/MM/YYYY), ưu tiên dùng để chuẩn xác cả khi vắt qua 2 tháng.
+    const ciRaw = row && row['Thời gian checkin'] ? String(row['Thời gian checkin']).trim() : '';
+    if (ciRaw && (ciRaw.includes('-') || ciRaw.includes('/'))) {
+        const dCi = wrParseDate(ciRaw, reportEndDate);
+        if (dCi) return dCi;
+    }
     const candidates = [
         row['Ngày checkin'],
         row['Ngày'],
@@ -220,22 +222,19 @@ async function wrFetchSheet(tabName) {
         }
     }
 
-    let fetchUrl = API_URL + '?sheet=' + (tabName === 'kpi' ? 'KPI' : tabName);
-    if (tabName === 'thongke') fetchUrl += '&range=K3:AQ11';
-    if (tabName === 'kpi') fetchUrl += '&range=A21:O37';
-
-    const response = await fetch(fetchUrl);
-    const result = await response.json();
-    if (!result || result.status !== 'success') {
-        throw new Error(`Không tải được sheet ${tabName}: ${result && result.message ? result.message : 'Không rõ lỗi'}`);
+    if (typeof fetchSheetDataDirect !== 'function') {
+        throw new Error('Dịch vụ đọc trực tiếp Google Sheets chưa sẵn sàng');
     }
 
-    let data = result.data || [];
+    let data = await fetchSheetDataDirect(tabName);
+    if (!Array.isArray(data)) data = [];
     if (tabName === 'ngaycong' && typeof normalizeNgayCongData === 'function') {
         data = normalizeNgayCongData(data);
     }
     cacheData[tabName] = data;
-    if (typeof saveToSessionCache === 'function') saveToSessionCache(tabName, data);
+    if (typeof saveToSessionCache === 'function' && !(tabName === 'ngaycong' && data[0]?._isFallback)) {
+        saveToSessionCache(tabName, data);
+    }
     return data;
 }
 
