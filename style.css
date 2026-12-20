@@ -3779,6 +3779,33 @@ html.dark-theme .tk-pivot-subtitle {
 html.dark-theme #tkAvgMatrixTable td.tk-avg-total-col {
     color: #60a5fa;
 }
+.tk-modal-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #1e293b;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: 4px;
+    transition: background 0.15s ease;
+}
+.tk-modal-back-btn:hover {
+    background: #e2e8f0;
+}
+html.dark-theme .tk-modal-back-btn {
+    background: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+html.dark-theme .tk-modal-back-btn:hover {
+    background: #334155;
+}
 @media screen and (max-width: 768px) {
     .tk-pivot-controls {
         width: 100%;

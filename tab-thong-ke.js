@@ -880,25 +880,113 @@ function renderThongKeAvgMatrix(dataset) {
     }
 }
 
+function getThongKeAvgRecords(targetRegion, targetSource) {
+    const dataset = tkPivotFilteredData || tkPivotRawData;
+    if (!dataset || dataset.length === 0) return [];
+    return dataset.filter(row => {
+        const matchRegion = !targetRegion || targetRegion === '__ALL__' || String(row['Khu vực'] || '').trim() === targetRegion;
+        const rowSource = String(row['Nguồn data'] || '').trim() || '(Trống)';
+        const matchSource = !targetSource || targetSource === '__ALL__' || rowSource === targetSource;
+        return matchRegion && matchSource;
+    });
+}
+
 function showThongKeAvgCellDetails(el) {
     const valStr = el.innerText.trim();
     if (!valStr || valStr === '0' || valStr === '-') return;
 
     const targetRegion = el.dataset.region;
     const targetSource = el.dataset.source;
-    const dataset = tkPivotFilteredData || tkPivotRawData;
-    if (!dataset || dataset.length === 0) return;
+    renderThongKeAvgDayBreakdown(targetRegion, targetSource);
+}
 
-    const cellRecords = dataset.filter(row => {
-        const matchRegion = !targetRegion || targetRegion === '__ALL__' || String(row['Khu vực'] || '').trim() === targetRegion;
-        const rowSource = String(row['Nguồn data'] || '').trim() || '(Trống)';
-        const matchSource = !targetSource || targetSource === '__ALL__' || rowSource === targetSource;
-        return matchRegion && matchSource;
+function renderThongKeAvgDayBreakdown(targetRegion, targetSource) {
+    const cellRecords = getThongKeAvgRecords(targetRegion, targetSource);
+    if (cellRecords.length === 0) return;
+
+    const dailyMap = {};
+    cellRecords.forEach(row => {
+        const dayNum = Number(row['Ngay']) || 0;
+        dailyMap[dayNum] = (dailyMap[dayNum] || 0) + 1;
     });
+
+    const sortedDays = Object.keys(dailyMap).map(Number).sort((a, b) => a - b);
+    const { dayCount, minDay, maxDay } = getThongKeActiveDayInfo();
 
     const regLabel = targetRegion === '__ALL__' ? 'Tất cả khu vực' : targetRegion;
     const srcLabel = targetSource === '__ALL__' ? 'Tất cả nguồn' : targetSource;
-    openDataDailyDetailModal(cellRecords, `${regLabel} · ${srcLabel} (${cellRecords.length} ca)`);
+
+    const titleEl = document.getElementById('pivotListModalTitle');
+    if (titleEl) titleEl.innerText = `${regLabel} · ${srcLabel} — Theo ngày (${cellRecords.length} ca)`;
+
+    const bodyEl = document.getElementById('pivotListModalBody');
+    if (!bodyEl) return;
+    const frag = document.createDocumentFragment();
+
+    sortedDays.forEach(dayNum => {
+        const cnt = dailyMap[dayNum];
+        const card = document.createElement('div');
+        card.className = 'pivot-detail-card summary-day-card';
+        card.style.cursor = 'pointer';
+        card.onclick = function() {
+            showThongKeAvgDayDetails(targetRegion, targetSource, dayNum);
+        };
+
+        const dayLabel = dayNum > 0 ? `Ngày ${dayNum}` : 'Không rõ ngày';
+        card.innerHTML = `
+            <div class="summary-day-left">
+                <span class="summary-day-label">${dayLabel}</span>
+            </div>
+            <div class="summary-day-right">
+                <span class="summary-day-metric summary-metric-atc">${formatNumber(cnt)} ca<span class="summary-day-arrow">➔</span></span>
+            </div>
+        `;
+        frag.appendChild(card);
+    });
+
+    const avg = dayCount > 0 ? cellRecords.length / dayCount : 0;
+    const spanText = (minDay !== null && maxDay !== null) ? `Ngày ${minDay}→${maxDay} (${dayCount} ngày)` : `${dayCount} ngày`;
+    const totalCard = document.createElement('div');
+    totalCard.className = 'pivot-detail-card summary-total';
+    totalCard.style.cursor = 'pointer';
+    totalCard.title = 'Bấm để xem toàn bộ danh sách chi tiết';
+    totalCard.onclick = function() {
+        openDataDailyDetailModal(
+            cellRecords,
+            `${regLabel} · ${srcLabel} — Tất cả (${cellRecords.length} ca)`,
+            () => renderThongKeAvgDayBreakdown(targetRegion, targetSource)
+        );
+    };
+    totalCard.innerHTML = `
+        <div class="summary-total-left">
+            <div class="summary-total-title">Tổng cộng (Xem tất cả ➔)</div>
+            <div class="summary-total-sub">${tkEscapeHtml(spanText)} · TB: ${formatAvgRate(avg)} ca/ngày</div>
+        </div>
+        <div class="summary-day-right">
+            <span class="summary-total-val">${formatNumber(cellRecords.length)} ca</span>
+        </div>
+    `;
+    frag.appendChild(totalCard);
+
+    bodyEl.replaceChildren(frag);
+    const modal = document.getElementById('pivotListModal');
+    if (modal) modal.style.display = 'flex';
+}
+
+function showThongKeAvgDayDetails(targetRegion, targetSource, dayNum) {
+    const cellRecords = getThongKeAvgRecords(targetRegion, targetSource);
+    const dayRecords = cellRecords.filter(row => (Number(row['Ngay']) || 0) === dayNum);
+    if (dayRecords.length === 0) return;
+
+    const regLabel = targetRegion === '__ALL__' ? 'Tất cả khu vực' : targetRegion;
+    const srcLabel = targetSource === '__ALL__' ? 'Tất cả nguồn' : targetSource;
+    const dayLabel = dayNum > 0 ? `Ngày ${dayNum}` : 'Không rõ ngày';
+
+    openDataDailyDetailModal(
+        dayRecords,
+        `${regLabel} · ${srcLabel} · ${dayLabel} (${dayRecords.length} ca)`,
+        () => renderThongKeAvgDayBreakdown(targetRegion, targetSource)
+    );
 }
 
 function exportThongKeAvgMatrixToCSV() {
@@ -983,7 +1071,7 @@ function exportThongKePivotToCSV() {
     exportTKTableToCSV('tkPivotResultTable', 'pivot_datadaily_');
 }
 
-function openDataDailyDetailModal(cellRecords, titleText) {
+function openDataDailyDetailModal(cellRecords, titleText, onBack = null) {
     if (!cellRecords || cellRecords.length === 0) return;
 
     const titleEl = document.getElementById('pivotListModalTitle');
@@ -992,6 +1080,15 @@ function openDataDailyDetailModal(cellRecords, titleText) {
     const bodyEl = document.getElementById('pivotListModalBody');
     if (!bodyEl) return;
     bodyEl.innerHTML = '';
+
+    if (typeof onBack === 'function') {
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'tk-modal-back-btn';
+        backBtn.innerText = '⬅️ Quay lại theo ngày';
+        backBtn.onclick = onBack;
+        bodyEl.appendChild(backBtn);
+    }
 
     window.pivotDetailList = cellRecords;
 
